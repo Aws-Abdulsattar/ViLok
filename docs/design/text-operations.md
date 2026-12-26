@@ -104,12 +104,10 @@ value here`. It now counts the letters.
 Programs that used one of them as a name need a new name. `with` and `of` are already in
 use.
 
-## Second slice: proposal for Sajid
+## Second slice (approved and built)
 
-**Built as approved, without `first` / `last ... letters`.** Sajid asked for trimming, replacing, splitting, joining, safe substrings and
-text equality. Each form below was checked against the current grammar; the
-notes say where an obvious wording would clash and why another was picked.
-None of it is built.
+Sajid approved trimming, replacing, splitting, joining, safe substrings and
+exact text equality as recorded in [decisions.md](../decisions.md).
 
 ```text
 ask for text as answer
@@ -213,14 +211,28 @@ show letter 1 of answer
 alternative is `letters 1 through 3 of name` only, with no `first` / `last`
 forms.
 
-## Choices for Sajid
+## Recorded choices
 
-1. Approve each of the eight forms, or change its wording.
-2. Keep `first` / `last ... letters` (reserves two common words) or drop them.
-3. Confirm that text equality stays `is` / `is not`, exact, with no Unicode
-   normalisation.
-4. Confirm that out-of-range positions and splitting into no words are
-   catchable failures, and that budget stops are not.
+The approved slice uses `letters 1 through N` rather than `first N letters` or
+`last N letters`; the latter forms were not approved to avoid reserving common
+words. Text equality is exact and does not normalize Unicode. Data errors are
+catchable with `try`, while budget and list-cap stops are not.
+
+## Candidate text search extensions
+
+These forms are implemented in the shared interpreter but are not approved
+language behavior:
+
+```text
+set location to position of "World" in message
+set matches to count "l" in message
+```
+
+Positions start at 1 and count Unicode scalar values, matching the existing
+`length of` and letter-position model. A missing search returns `0`. Counts
+include non-overlapping exact matches; for example, `"ana"` occurs once in
+`"banana"`. An empty search term fails with `Search text must not be empty.`;
+`try` can catch this data error. Both operations require text on both sides.
 
 ## Acceptance criteria for the second slice
 

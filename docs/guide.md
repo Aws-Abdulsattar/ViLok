@@ -67,6 +67,8 @@ end if
 
 Tidy and take apart text the same way: `trimmed answer` drops spaces at both ends, `replace every "cat" with "dog" in story` changes all matches, `split row at ","` and `split sentence at spaces` make a list, `words joined by ", "` makes text again, and `letter 1 of name` or `letters 2 through 4 of name` pick letters, counting from 1. A letter number past the end is an error, and `try` can catch it.
 
+Candidate text search is also executable: `position of "World" in message` returns the one-based Unicode character position, or `0` when not found; `count "l" in message` counts non-overlapping matches. Matching is exact, and an empty search text causes a catchable error. This wording is not yet approved.
+
 ## Skip a failed step
 
 ```text

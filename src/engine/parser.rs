@@ -936,38 +936,68 @@ fn parse_part<'a>(
         let (value, value_kind) = parse_part(parts, pos, names, depth + 1)?;
         if parts.get(*pos) != Some(&"in") {
             return Err(
-                "Write 'position of value in list', like 'position of 20 in scores'.".into(),
+                "Write 'position of value in a list or text', like 'position of 20 in scores'."
+                    .into(),
             );
         }
         *pos += 1;
         let Some(&name) = parts.get(*pos) else {
             return Err("Add the list name after 'in'.".into());
         };
-        let kind = list_kind(name, names)?;
-        if source_kind_for_element(kind) != value_kind {
-            return Err("The search value must match the list kind.".into());
-        }
+        let (expression, result_kind) = match names.get(name) {
+            Some(Kind::Text) if value_kind == Kind::Text => (
+                Expression::TextPosition(Box::new(value), name),
+                Kind::Number,
+            ),
+            Some(Kind::Text) => {
+                return Err("The search text must also be text.".into());
+            }
+            Some(Kind::List(kind)) if source_kind_for_element(*kind) == value_kind => (
+                Expression::ListPosition(Box::new(value), name),
+                Kind::Number,
+            ),
+            Some(Kind::List(_)) => {
+                return Err("The search value must match the list kind.".into());
+            }
+            _ => {
+                return Err(format!(
+                    "'{name}' is not a list or text to search. Set it to a list or text first."
+                ));
+            }
+        };
         *pos += 1;
-        Ok((
-            Expression::ListPosition(Box::new(value), name),
-            Kind::Number,
-        ))
+        Ok((expression, result_kind))
     } else if token == "count" && parts.get(*pos + 2) == Some(&"in") {
         *pos += 1;
         let (value, value_kind) = parse_part(parts, pos, names, depth + 1)?;
         if parts.get(*pos) != Some(&"in") {
-            return Err("Write 'count value in list', like 'count 20 in scores'.".into());
+            return Err("Write 'count value in a list or text', like 'count 20 in scores'.".into());
         }
         *pos += 1;
         let Some(&name) = parts.get(*pos) else {
             return Err("Add the list name after 'in'.".into());
         };
-        let kind = list_kind(name, names)?;
-        if source_kind_for_element(kind) != value_kind {
-            return Err("The counted value must match the list kind.".into());
-        }
+        let expression = match names.get(name) {
+            Some(Kind::Text) if value_kind == Kind::Text => {
+                Expression::TextCount(Box::new(value), name)
+            }
+            Some(Kind::Text) => {
+                return Err("The searched text must also be text.".into());
+            }
+            Some(Kind::List(kind)) if source_kind_for_element(*kind) == value_kind => {
+                Expression::ListCount(Box::new(value), name)
+            }
+            Some(Kind::List(_)) => {
+                return Err("The counted value must match the list kind.".into());
+            }
+            _ => {
+                return Err(format!(
+                    "'{name}' is not a list or text to search. Set it to a list or text first."
+                ));
+            }
+        };
         *pos += 1;
-        Ok((Expression::ListCount(Box::new(value), name), Kind::Number))
+        Ok((expression, Kind::Number))
     } else if matches!(token, "sum" | "minimum" | "maximum" | "average")
         && parts.get(*pos + 1) == Some(&"of")
     {

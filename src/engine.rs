@@ -110,6 +110,8 @@ enum Expression<'a> {
     ListRange(&'a str, Term<'a>, Term<'a>),
     ListPosition(Box<Expression<'a>>, &'a str),
     ListCount(Box<Expression<'a>>, &'a str),
+    TextPosition(Box<Expression<'a>>, &'a str),
+    TextCount(Box<Expression<'a>>, &'a str),
     ListSum(&'a str),
     ListMinimum(&'a str),
     ListMaximum(&'a str),
@@ -577,6 +579,37 @@ impl Expression<'_> {
                     .filter(|element| *element == &wanted)
                     .count();
                 Ok(Value::Number(Decimal::from(count as i64)))
+            }
+            Self::TextPosition(needle, name) => {
+                let Value::Text(needle) = needle.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires text here")
+                };
+                let Some(Value::Text(text)) = values.get(name) else {
+                    unreachable!("check requires text here")
+                };
+                if needle.is_empty() {
+                    return Err(Fault::skippable("Search text must not be empty."));
+                }
+                let position = text
+                    .find(&*needle)
+                    .map_or(0, |byte| text[..byte].chars().count() + 1);
+                let position = i64::try_from(position)
+                    .map_err(|_| Fault::from("This text is too long to search."))?;
+                Ok(Value::Number(Decimal::from(position)))
+            }
+            Self::TextCount(needle, name) => {
+                let Value::Text(needle) = needle.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires text here")
+                };
+                let Some(Value::Text(text)) = values.get(name) else {
+                    unreachable!("check requires text here")
+                };
+                if needle.is_empty() {
+                    return Err(Fault::skippable("Search text must not be empty."));
+                }
+                let count = i64::try_from(text.match_indices(&*needle).count())
+                    .map_err(|_| Fault::from("This text has too many matches to count."))?;
+                Ok(Value::Number(Decimal::from(count)))
             }
             Self::ListSum(name) => {
                 let elements = snapshot_list(values, name)?;

@@ -34,6 +34,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Caught error text | `error message` inside candidate `try` / `otherwise` |
 | Numeric helpers | `to the power of`, `square root of`, `percent of`, `round ... up/down` |
 | Text helpers | repeated text, remove text, text before/after separators |
+| Text search | `position of text in text`, `count text in text` (Unicode character positions; non-overlapping counts) |
 | Record equality | structural `is` / `is not` comparison for fixed records |
 | List map/filter | `map list using task`, `filter list using boolean_task` (no matches return an empty list) |
 | List endpoints | `first item of list`, `last item of list` |
