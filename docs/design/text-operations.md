@@ -234,6 +234,28 @@ include non-overlapping exact matches; for example, `"ana"` occurs once in
 `"banana"`. An empty search term fails with `Search text must not be empty.`;
 `try` can catch this data error. Both operations require text on both sides.
 
+Other text helpers are also implemented as candidates:
+
+```text
+set repeated to "Ha" repeated 3 times
+set without_vowels to remove "a" from message
+set label to padded left "Ada" to 8
+show before "-" in "Ada-Lovelace"
+show after "-" in "Ada-Lovelace"
+show text from ready
+```
+
+Repeating uses a whole, non-negative count and checks the text budget before
+building the result. Removing deletes every exact, non-overlapping occurrence;
+an empty removal term is an error. `before` and `after` split at the first
+exact separator. If it is absent, `before` returns the whole input and `after`
+returns empty text; an empty separator is an error. Padding adds spaces until
+the requested width in Unicode scalar values; width zero is allowed, text is
+never truncated, and a result over the host text budget is rejected before
+allocation; host budget failures cannot be caught by `try`. `text from` also
+accepts a yes/no value and produces `yes` or `no`.
+These forms and their exact wording still need maintainer approval.
+
 ## Acceptance criteria for the second slice
 
 1. Each approved form runs in the terminal and the playground from the shared

@@ -145,6 +145,7 @@ enum Expression<'a> {
     NumberFromText(Box<Expression<'a>>),
     TextFromNumber(Box<Expression<'a>>),
     TextFromBoolean(Box<Expression<'a>>),
+    BooleanFromText(Box<Expression<'a>>),
     TextPad(Box<Expression<'a>>, Box<Expression<'a>>, bool),
     ErrorMessage,
     TextLength(Box<Expression<'a>>),
@@ -321,6 +322,13 @@ impl Fault {
         Self {
             why: why.into(),
             skippable: true,
+        }
+    }
+
+    fn in_call(self, kind: &str, name: &str) -> Self {
+        Self {
+            why: format!("{kind} '{name}': {}", self.why),
+            skippable: self.skippable,
         }
     }
 }
@@ -908,36 +916,63 @@ impl Expression<'_> {
                 };
                 Ok(Value::Text(if value { "yes" } else { "no" }.into()))
             }
+            Self::BooleanFromText(expression) => {
+                let Value::Text(text) = expression.evaluate(values, value_limit, list_budget)?
+                else {
+                    unreachable!("check requires text here")
+                };
+                match text.as_ref() {
+                    "yes" => Ok(Value::Boolean(true)),
+                    "no" => Ok(Value::Boolean(false)),
+                    _ => Err(Fault::skippable(
+                        "Use exactly \"yes\" or \"no\" to convert text to a boolean.",
+                    )),
+                }
+            }
             Self::TextPad(text, width, left) => {
                 let text = text.text(values, value_limit, list_budget)?;
                 let width = width.number_value(values, value_limit, list_budget)?;
                 let Some(width) = width.to_i64() else {
                     return Err(Fault::skippable(
-                        "Text padding needs a positive whole-number width.",
+                        "Text padding needs 0 or a positive whole-number width.",
                     ));
                 };
                 if width < 0 {
                     return Err(Fault::skippable(
-                        "Text padding needs a positive whole-number width.",
+                        "Text padding needs 0 or a positive whole-number width.",
                     ));
                 }
-                let width = usize::try_from(width)
-                    .map_err(|_| Fault::skippable("The text padding width is too large."))?;
-                let count = text.chars().count();
+                let count = i64::try_from(text.chars().count())
+                    .map_err(|_| Fault::from("This text is too long to pad."))?;
                 if width <= count {
                     return Ok(Value::Text(text));
                 }
-                let padding = " ".repeat(width - count);
-                if padding.len() + text.len() > value_limit {
+                let padding_size = (width - count) as u128;
+                let total_size = text.len() as u128 + padding_size;
+                if total_size > value_limit as u128 {
                     return Err(Fault::from(
                         "The padded text is too large. Use a smaller width.",
                     ));
                 }
-                let padded = if *left {
-                    format!("{padding}{text}")
+                let total_size = usize::try_from(total_size)
+                    .map_err(|_| Fault::from("The padded text is too large."))?;
+                let padding_size = usize::try_from(padding_size)
+                    .map_err(|_| Fault::skippable("The text padding width is too large."))?;
+                let mut padded = String::new();
+                padded
+                    .try_reserve_exact(total_size)
+                    .map_err(|_| Fault::from("There is not enough memory to pad this text."))?;
+                if *left {
+                    for _ in 0..padding_size {
+                        padded.push(' ');
+                    }
+                    padded.push_str(&text);
                 } else {
-                    format!("{text}{padding}")
-                };
+                    padded.push_str(&text);
+                    for _ in 0..padding_size {
+                        padded.push(' ');
+                    }
+                }
                 Ok(Value::Text(padded.into()))
             }
             Self::ErrorMessage => {
@@ -1558,9 +1593,12 @@ impl<'a> Run<'a, '_> {
         self.task_frame = caller_task_frame;
         self.values = caller_values;
         self.constants = caller_constants;
-        let value = result?;
+        let value = result.map_err(|fault| fault.in_call("Task", task.name))?;
         if value.kind() != task.return_kind {
-            return Err(Fault::from("The task returned a value of the wrong kind."));
+            return Err(Fault::from(format!(
+                "Task '{}' returned a value of the wrong kind.",
+                task.name
+            )));
         }
         Ok(value)
     }
@@ -1689,7 +1727,7 @@ impl<'a> Run<'a, '_> {
                         .map_err(|_| fail("Not enough memory to map this list.".into()))?;
                     for element in elements {
                         let value = value_from_list_element(element);
-                        let mapped_value = self.call_task(task_name, vec![value])?;
+                        let mapped_value = self.call_task(task_name, vec![value]).map_err(fail)?;
                         let element = list_element(mapped_value).map_err(|why| fail(why.into()))?;
                         mapped.push(element);
                     }
@@ -1723,7 +1761,7 @@ impl<'a> Run<'a, '_> {
                         .map_err(|_| fail("Not enough memory to filter this list.".into()))?;
                     for element in elements {
                         let value = value_from_list_element(element.clone());
-                        let result = self.call_task(task_name, vec![value])?;
+                        let result = self.call_task(task_name, vec![value]).map_err(fail)?;
                         if matches!(result, Value::Boolean(true)) {
                             selected.push(element);
                         }
@@ -1965,7 +2003,7 @@ impl<'a> Run<'a, '_> {
                     self.task_frame = caller_task_frame;
                     self.values = caller_values;
                     self.constants = caller_constants;
-                    result?;
+                    result.map_err(|fault| fault.in_call("Procedure", procedure.name))?;
                 }
                 Action::TaskAssign(name, task_name, arguments) => {
                     let task = self
@@ -2043,9 +2081,12 @@ impl<'a> Run<'a, '_> {
                     self.task_frame = caller_task_frame;
                     self.values = caller_values;
                     self.constants = caller_constants;
-                    let value = result?;
+                    let value = result.map_err(|fault| fault.in_call("Task", task.name))?;
                     if value.kind() != task.return_kind {
-                        return Err(fail("The task returned a value of the wrong kind.".into()));
+                        return Err(fail(
+                            format!("Task '{}' returned a value of the wrong kind.", task.name)
+                                .into(),
+                        ));
                     }
                     self.set_value(name, value)
                         .map_err(|why| fail(why.into()))?;

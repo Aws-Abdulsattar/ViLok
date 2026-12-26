@@ -101,6 +101,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   number`, `is text`, `is a boolean/list/record`) are now implemented and
   tested, but remain proposals. Their decisions and limitations are in
   [type-inspection.md](design/type-inspection.md).
+- Candidate task/procedure failures now include call names along the path while
+  retaining the failing source line and catchability classification.
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.
 - Whether the file type check should be `if kind of photo is "picture"`.
@@ -163,3 +165,4 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | List endpoints | `first item of list`, `last item of list` | Candidate in this work; empty-list reads report an error | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Record copy/fields/clear | `copy of record`, `fields of record`, `clear record` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Type inspection and checks | `type of value`, `is a number/text/boolean/list/record` | Candidate in this work; not approved; kinds are static | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| Explicit conversions | `number from text`, `text from number/boolean`, candidate `boolean from text` | Candidate; boolean conversion accepts exact lowercase `yes` or `no` | Shared Rust engine; native and WASM | Autonomous roadmap branch |

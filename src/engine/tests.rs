@@ -1123,6 +1123,35 @@ show printed";
 }
 
 #[test]
+fn candidate_boolean_from_text_accepts_only_exact_yes_or_no() {
+    let source = "set ready to boolean from \"yes\"\n\
+set finished to boolean from \"no\"\n\
+show ready\n\
+show finished\n\
+if ready and not finished\n\
+show \"ready\"\n\
+end if";
+    assert_eq!(run(source, ""), "yes\nno\nready\n");
+
+    rejects("set ready to boolean from 1", "'boolean from' needs text");
+    rejects("show boolean from", "Add text after 'boolean from'");
+    let program = check(
+        "try\n\
+set ready to boolean from \"Yes\"\n\
+otherwise\n\
+show error message\n\
+end try",
+    )
+    .unwrap();
+    let mut output = Vec::new();
+    program.run(&mut &b""[..], &mut output).unwrap();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        "Line 2: Use exactly \"yes\" or \"no\" to convert text to a boolean. Steps completed: 0.\n"
+    );
+}
+
+#[test]
 fn list_literals_length_indexing_and_updates_run_in_source() {
     let source = "set fruits to list of \"apple\", \"banana\", \"mango\"\n\
 show length of fruits\n\
@@ -1468,6 +1497,7 @@ fn candidate_type_inspection_and_type_checks_run() {
 set name as text to \"Maya\"\n\
 set ready as boolean to yes\n\
 set scores to list of 80, 95\n\
+set decimal_scores to list of 1.25, 2.5\n\
 set flags to list of yes, no\n\
 set profile to record\n\
     active: yes\n\
@@ -1476,10 +1506,11 @@ show type of age\n\
 show type of name\n\
 show type of ready\n\
 show type of scores\n\
+show type of decimal_scores\n\
 show type of flags\n\
 show type of profile\n\
 show type of \"hello\"\n\
-if age is a number and name is text and scores is a list and profile is a record\n\
+if age is a number and name is text and ready is a boolean and scores is a list and profile is a record\n\
     show \"types match\"\n\
 end if\n\
 if ready is a number\n\
@@ -1489,7 +1520,7 @@ otherwise\n\
 end if";
     assert_eq!(
         run(source, ""),
-        "number\ntext\nboolean\nlist of numbers\nlist of booleans\nrecord\ntext\ntypes match\nready is not a number\n"
+        "number\ntext\nboolean\nlist of numbers\nlist of numbers\nlist of booleans\nrecord\ntext\ntypes match\nready is not a number\n"
     );
 }
 
@@ -1780,10 +1811,26 @@ fn candidate_record_fields_copy_clear_and_text_conversion_work() {
 
     assert_eq!(
         run(
-            "show padded left \"Ada\" to 5\nshow padded right \"Ada\" to 5",
+            "show padded left \"Ada\" to 5\nshow padded right \"Ada\" to 5\nshow padded left \"é\" to 2\nshow padded left \"Ada\" to 0",
             "",
         ),
-        "  Ada\nAda  \n",
+        "  Ada\nAda  \n é\nAda\n",
+    );
+    let negative_width = check("show padded left \"Ada\" to -1").unwrap();
+    let error = negative_width
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(
+        error.contains("Text padding needs 0 or a positive whole-number width."),
+        "{error}"
+    );
+    let fractional_width = check("show padded left \"Ada\" to 2.5").unwrap();
+    let error = fractional_width
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(
+        error.contains("Text padding needs 0 or a positive whole-number width."),
+        "{error}"
     );
 }
 
@@ -1864,6 +1911,19 @@ fn candidate_numeric_helpers_and_text_parts_work() {
     let program = check("show square root of -1").unwrap();
     let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
     assert!(error.contains("A square root needs"));
+
+    let padded = check(
+        "try\n\
+show padded left \"x\" to 2000000\n\
+otherwise\n\
+show \"caught\"\n\
+end try",
+    )
+    .unwrap();
+    let mut output = Vec::new();
+    let error = padded.run(&mut &b""[..], &mut output).unwrap_err();
+    assert!(error.contains("The padded text is too large."), "{error}");
+    assert!(output.is_empty());
 }
 
 #[test]
@@ -1907,6 +1967,58 @@ set result to first using value\n\
 give back result\n\
 end task",
         "Recursive task calls are not supported",
+    );
+}
+
+#[test]
+fn candidate_task_failures_report_the_task_call_chain() {
+    let program = check(
+        "set answer to outer using 0\n\
+task outer using value as number\n\
+set result to inner using value\n\
+give back result\n\
+end task\n\
+task inner using value as number\n\
+give back 1 / value\n\
+end task",
+    )
+    .unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Task 'outer':"), "{error}");
+    assert!(error.contains("Task 'inner':"), "{error}");
+    assert!(
+        error.contains("Line 7: You cannot divide by zero."),
+        "{error}"
+    );
+
+    let procedure = check(
+        "do outer\n\
+task outer\n\
+do inner\n\
+end task\n\
+task inner\n\
+show 1 / 0\n\
+end task",
+    )
+    .unwrap();
+    let error = procedure.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Procedure 'outer':"), "{error}");
+    assert!(error.contains("Procedure 'inner':"), "{error}");
+
+    let mapped = check(
+        "set numbers to list of 0\n\
+set reciprocals to map numbers using inverse\n\
+task inverse using value as number\n\
+give back 1 / value\n\
+end task",
+    )
+    .unwrap();
+    let error = mapped.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 2:"), "{error}");
+    assert!(error.contains("Task 'inverse':"), "{error}");
+    assert!(
+        error.contains("Line 4: You cannot divide by zero."),
+        "{error}"
     );
 }
 

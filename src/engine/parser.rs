@@ -586,14 +586,18 @@ fn parse_part<'a>(
             return Err(if convert_to_number {
                 "Add text after 'number from', like 'number from \"12.50\"'.".into()
             } else if convert_to_boolean {
-                "Add yes or no after 'boolean from', like 'boolean from text'.".into()
+                "Add text after 'boolean from', like 'boolean from answer'.".into()
             } else {
                 "Add a number after 'text from', like 'text from price'.".into()
             });
         }
         let (value, kind) = parse_part(parts, pos, names, depth + 1)?;
-        if convert_to_number && kind != Kind::Text {
-            return Err("'number from' needs text, like 'number from \"12.50\"'.".into());
+        if (convert_to_number || convert_to_boolean) && kind != Kind::Text {
+            return Err(if convert_to_number {
+                "'number from' needs text, like 'number from \"12.50\"'.".into()
+            } else {
+                "'boolean from' needs text, like 'boolean from \"yes\"'.".into()
+            });
         }
         if token == "text" && kind == Kind::Boolean {
             return Ok((Expression::TextFromBoolean(Box::new(value)), Kind::Text));
@@ -602,7 +606,7 @@ fn parse_part<'a>(
             return Err("'text from' needs a number, like 'text from price'.".into());
         }
         if convert_to_boolean {
-            return Err("Boolean conversion is available for text-to-boolean values only through yes or no checks.".into());
+            return Ok((Expression::BooleanFromText(Box::new(value)), Kind::Boolean));
         }
         Ok((
             if convert_to_number {
@@ -702,7 +706,7 @@ fn parse_part<'a>(
         }
         let (width, width_kind) = parse_part(parts, pos, names, depth + 1)?;
         if width_kind != Kind::Number {
-            return Err("Text padding needs a positive whole-number width.".into());
+            return Err("Text padding needs 0 or a positive whole-number width.".into());
         }
         Ok((
             Expression::TextPad(Box::new(text), Box::new(width), left),
@@ -2144,7 +2148,8 @@ fn near_miss(tokens: &[&str]) -> String {
 
 fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
     parts.len() > 1
-        && !(parts.first() == Some(&"type") && parts.get(1) == Some(&"of"))
+        && !((parts.first() == Some(&"type") && parts.get(1) == Some(&"of"))
+            || (parts.first() == Some(&"boolean") && parts.get(1) == Some(&"from")))
         && !matches!(
             parts.first().copied(),
             Some(
