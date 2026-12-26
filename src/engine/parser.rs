@@ -485,6 +485,14 @@ fn parse_part<'a>(
         Err("Expected a value before '-'. For a negative number, write -3 with no space.".into())
     } else if matches!(token, "+" | "*" | "/" | "with") {
         Err("Expected a value before the sign.".into())
+    } else if token == "type" && parts.get(*pos + 1) == Some(&"of") {
+        *pos += 2;
+        let Some(&value) = parts.get(*pos) else {
+            return Err("Add a value after 'type of', like 'type of age'.".into());
+        };
+        let (_, kind) = term(value, names)?;
+        *pos += 1;
+        Ok((Expression::TypeOf(kind), Kind::Text))
     } else if token == "absolute"
         && parts.get(*pos..=*pos + 2) == Some(&["absolute", "value", "of"])
     {
@@ -1818,6 +1826,34 @@ fn parse_condition<'a>(tokens: &[&'a str], names: &Names) -> Result<Condition<'a
         let left_tokens = &tokens[..is_index];
         let right_tokens = &tokens[is_index + 1..];
 
+        let checked_kind = match right_tokens {
+            ["a", "number"] => Some(Kind::Number),
+            ["text"] => Some(Kind::Text),
+            ["a", "boolean"] | ["boolean"] => Some(Kind::Boolean),
+            ["a", "list"] => None,
+            ["a", "record"] => Some(Kind::Record),
+            _ => {
+                if right_tokens.len() == 2 && right_tokens[0] == "a" {
+                    return Err(
+                        "Choose a known type after 'is a': number, boolean, list or record. For text, write 'is text'."
+                            .into(),
+                    );
+                }
+                None
+            }
+        };
+        if checked_kind.is_some() || right_tokens == ["a", "list"] {
+            if left_tokens.len() != 1 {
+                return Err("Check one value's type at a time, like 'if age is a number'.".into());
+            }
+            let (_, actual_kind) = term(left_tokens[0], names)?;
+            let matches = match checked_kind {
+                Some(expected) => actual_kind == expected,
+                None => matches!(actual_kind, Kind::List(_)),
+            };
+            return Ok(Condition::Static(matches));
+        }
+
         if right_tokens.first() == Some(&"not") && right_tokens.get(1) == Some(&"between") {
             let bounds = &right_tokens[2..];
             let Some(and_index) = bounds.iter().position(|word| *word == "and") else {
@@ -2108,6 +2144,7 @@ fn near_miss(tokens: &[&str]) -> String {
 
 fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
     parts.len() > 1
+        && !(parts.first() == Some(&"type") && parts.get(1) == Some(&"of"))
         && !matches!(
             parts.first().copied(),
             Some(

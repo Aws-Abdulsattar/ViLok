@@ -45,6 +45,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Diagnostics JSON | `vilok diagnostics file.vilok` |
 | Condition candidates | `otherwise if`, `repeat until`, `is between`, `is empty` |
 | Count candidates | `count from ... to ... as place`, stop and skip aliases |
+| Type inspection | `type of value`; static checks `is a number`, `is text`, `is a boolean/list/record` |
 
 The forms in this table run in the shared interpreter, but they must remain
 proposal-only until [decisions.md](decisions.md) records explicit approval.

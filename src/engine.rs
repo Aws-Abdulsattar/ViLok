@@ -19,6 +19,18 @@ enum Kind {
     Record,
 }
 
+fn kind_name_for_inspection(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Number => "number",
+        Kind::Text => "text",
+        Kind::Boolean => "boolean",
+        Kind::List(ElementKind::Text) => "list of text",
+        Kind::List(ElementKind::Number | ElementKind::Decimal) => "list of numbers",
+        Kind::List(ElementKind::Boolean) => "list of booleans",
+        Kind::Record => "record",
+    }
+}
+
 #[derive(Clone, Debug)]
 enum Value {
     Number(Decimal),
@@ -97,6 +109,7 @@ enum Sign {
 
 enum Expression<'a> {
     Single(Term<'a>),
+    TypeOf(Kind),
     Chain(Sign, Vec<Expression<'a>>),
     Round(Box<Expression<'a>>, u32),
     Boolean(Box<Condition<'a>>),
@@ -191,6 +204,7 @@ struct Comparison<'a> {
 }
 
 enum Condition<'a> {
+    Static(bool),
     Check(Comparison<'a>),
     Value(Term<'a>),
     In(Box<Expression<'a>>, &'a str),
@@ -434,6 +448,7 @@ impl Expression<'_> {
                 value_limit,
                 list_budget,
             )?)),
+            Self::TypeOf(kind) => Ok(Value::Text(Rc::from(kind_name_for_inspection(*kind)))),
             Self::Round(expression, places) => {
                 let Value::Number(number) =
                     expression.evaluate(values, value_limit, list_budget)?
@@ -1370,6 +1385,7 @@ impl Condition<'_> {
         list_budget: &RunBudget,
     ) -> Result<bool, Fault> {
         match self {
+            Self::Static(value) => Ok(*value),
             Self::Check(comparison) => comparison.evaluate(values, value_limit, list_budget),
             Self::Value(term) => Ok(matches!(term.get(values), Value::Boolean(true))),
             Self::In(value, target) => {

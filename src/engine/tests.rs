@@ -1463,6 +1463,47 @@ if \"grade\" is in product\nshow \"wrong\"\notherwise\nshow \"no grade\"\nend if
 }
 
 #[test]
+fn candidate_type_inspection_and_type_checks_run() {
+    let source = "set age as number to 18\n\
+set name as text to \"Maya\"\n\
+set ready as boolean to yes\n\
+set scores to list of 80, 95\n\
+set flags to list of yes, no\n\
+set profile to record\n\
+    active: yes\n\
+end record\n\
+show type of age\n\
+show type of name\n\
+show type of ready\n\
+show type of scores\n\
+show type of flags\n\
+show type of profile\n\
+show type of \"hello\"\n\
+if age is a number and name is text and scores is a list and profile is a record\n\
+    show \"types match\"\n\
+end if\n\
+if ready is a number\n\
+    show \"wrong type\"\n\
+otherwise\n\
+    show \"ready is not a number\"\n\
+end if";
+    assert_eq!(
+        run(source, ""),
+        "number\ntext\nboolean\nlist of numbers\nlist of booleans\nrecord\ntext\ntypes match\nready is not a number\n"
+    );
+}
+
+#[test]
+fn candidate_type_inspection_reports_missing_and_unknown_values() {
+    rejects("show type of", "Add a value after 'type of'");
+    rejects("show type of missing", "'missing' might have no value here");
+    rejects(
+        "set age to 18\nif age is a animal\nend if",
+        "Choose a known type after 'is a'",
+    );
+}
+
+#[test]
 fn candidate_list_data_processing_expressions() {
     let source = "set scores to list of 40, 90, 40, 70\n\
 set location to position of 90 in scores\n\

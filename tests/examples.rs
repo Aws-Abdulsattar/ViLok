@@ -113,6 +113,35 @@ fn decimal_example_runs() {
 }
 
 #[test]
+fn reading_example_sums_scripted_sessions() {
+    let reading = run("reading.vilok", b"2\n30\n45\n");
+    assert_success(&reading);
+    assert_eq!(
+        text(&reading.stdout).lines().collect::<Vec<_>>(),
+        vec![
+            "How many reading sessions today?",
+            "sessions: Minutes in session:",
+            "1",
+            "minutes: Minutes in session:",
+            "2",
+            "minutes: Reading minutes today:",
+            "75",
+        ]
+    );
+
+    let no_sessions = run("reading.vilok", b"0\n");
+    assert_success(&no_sessions);
+    assert_eq!(
+        text(&no_sessions.stdout).lines().collect::<Vec<_>>(),
+        vec![
+            "How many reading sessions today?",
+            "sessions: Reading minutes today:",
+            "0",
+        ]
+    );
+}
+
+#[test]
 fn list_example_runs() {
     let lists = run("list-basics.vilok", b"");
     assert_success(&lists);
