@@ -1767,6 +1767,18 @@ end task",
 }
 
 #[test]
+fn candidate_tasks_support_nested_early_returns() {
+    let source = "set answer to sign_name using -2\nshow answer\n\
+task sign_name using value as number\n\
+if value is less than 0\n\
+give back \"negative\"\n\
+end if\n\
+give back \"nonnegative\"\n\
+end task";
+    assert_eq!(run(source, ""), "negative\n");
+}
+
+#[test]
 fn candidate_procedures_run_private_steps_without_results() {
     let source = "set total to 0\n\
 do add_two using 3\n\

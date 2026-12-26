@@ -44,6 +44,22 @@ impl<'a> Names<'a> {
         self.record_fields.get(record)?.get(field).copied()
     }
 }
+
+fn task_name_suggestion<'a>(names: &Names<'a>, word: &str) -> Option<&'a str> {
+    if word.len() > 64 {
+        return None;
+    }
+    let mut suggestion = None;
+    for candidate in names.tasks.keys().chain(names.procedure_names.iter()) {
+        if one_edit_or_swap(word.as_bytes(), candidate.as_bytes()) {
+            if suggestion.is_some() {
+                return None;
+            }
+            suggestion = Some(candidate);
+        }
+    }
+    suggestion.map(|candidate| *candidate)
+}
 const SMART_QUOTES: [char; 2] = ['“', '”'];
 const QUOTE_HELP: &str =
     "Use straight double quotes, like \"Hello\". Replace the curly quotes around the text.";
@@ -2183,6 +2199,7 @@ struct Parser<'a> {
     line: usize,
     iterating_lists: Vec<&'a str>,
     loop_depth: usize,
+    task_return_allowed: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -2383,6 +2400,11 @@ impl<'a> Parser<'a> {
             let action = match tokens.as_slice() {
                 ["do", name] => {
                     if !names.procedure_names.contains(name) {
+                        if let Some(suggestion) = task_name_suggestion(names, name) {
+                            return Err(format!(
+                                "Unknown task procedure '{name}'. Did you mean '{suggestion}'?"
+                            ));
+                        }
                         return Err(format!("Unknown task procedure '{name}'."));
                     }
                     Action::ProcedureCall(name, Vec::new())
@@ -2479,6 +2501,16 @@ impl<'a> Parser<'a> {
                         );
                     }
                     Action::Continue
+                }
+                ["give", "back", parts @ ..] => {
+                    if !self.task_return_allowed {
+                        return Err("Give back a value only inside a task or procedure.".into());
+                    }
+                    if parts.is_empty() {
+                        return Err("Add a value after 'give back', like 'give back 25'.".into());
+                    }
+                    let (value, _kind) = expression(parts, names)?;
+                    Action::GiveBack(value)
                 }
                 ["skip", "this", "item"] => {
                     if self.loop_depth == 0 {
@@ -2699,6 +2731,15 @@ impl<'a> Parser<'a> {
                     self.reject_constant(names, name)?;
                     if parts.is_empty() {
                         return Err("Add a value after 'to', like 'set price to 20'.".into());
+                    }
+                    if parts.get(1) == Some(&"using")
+                        && let Some(candidate) = parts.first().copied()
+                        && names.tasks.contains_key(candidate) == false
+                        && let Some(suggestion) = task_name_suggestion(names, candidate)
+                    {
+                        return Err(format!(
+                            "Unknown task '{candidate}'. Did you mean '{suggestion}'?"
+                        ));
                     }
                     if parts.len() > 1
                         && !has_operator(parts)
@@ -3465,17 +3506,20 @@ fn task_definition<'a>(
     task_names: &HashSet<&'a str>,
     signatures: &HashMap<&'a str, TaskSignature<'a>>,
 ) -> Result<TaskDefinition<'a>, (usize, String)> {
-    let Some((return_line, return_tokens)) = raw.body.last() else {
+    let last_return = raw
+        .body
+        .iter()
+        .rev()
+        .find(|(_, tokens)| tokens.len() >= 2 && tokens[..2] == ["give", "back"])
+        .map(|(line, tokens)| (*line, tokens.clone()));
+    let Some((return_line, return_tokens)) = last_return else {
         return Err((
             raw.line,
             "End a task with 'give back value' to return its result.".into(),
         ));
     };
-    if return_tokens.len() < 3 || return_tokens[..2] != ["give", "back"] {
-        return Err((
-            *return_line,
-            "End a task with 'give back value' to return its result.".into(),
-        ));
+    if return_tokens.len() < 3 {
+        return Err((return_line, "Add a value after 'give back'.".into()));
     }
     let mut names = Names::new();
     names.task_names.clone_from(task_names);
@@ -3483,17 +3527,17 @@ fn task_definition<'a>(
     for parameter in &parameters {
         names.insert(parameter.name, parameter.kind);
     }
-    let body_lines = raw.body[..raw.body.len() - 1].to_vec();
     let mut parser = Parser {
-        lines: body_lines.into_iter().peekable(),
+        lines: raw.body.clone().into_iter().peekable(),
         line: raw.line,
         iterating_lists: Vec::new(),
         loop_depth: 0,
+        task_return_allowed: true,
     };
     let body = parser
         .block(&mut names, 0)
         .map_err(|why| (parser.line, why))?;
-    parser.line = *return_line;
+    parser.line = return_line;
     let (return_value, return_kind) =
         expression(&return_tokens[2..], &names).map_err(|why| (parser.line, why))?;
     if !matches!(
@@ -3518,7 +3562,7 @@ fn task_definition<'a>(
         return_kind,
         body,
         return_value,
-        return_line: *return_line,
+        return_line,
     })
 }
 
@@ -3680,6 +3724,7 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
                 line: raw.line,
                 iterating_lists: Vec::new(),
                 loop_depth: 0,
+                task_return_allowed: false,
             };
             let body = parser
                 .block(&mut names, 0)
@@ -3700,6 +3745,7 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
         line: 1,
         iterating_lists: Vec::new(),
         loop_depth: 0,
+        task_return_allowed: false,
     };
     let mut program = parser
         .block(&mut names, 0)

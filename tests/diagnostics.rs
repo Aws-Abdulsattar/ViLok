@@ -132,6 +132,18 @@ fn typo_and_capitalized_commands_get_only_unambiguous_spelling_help() {
 }
 
 #[test]
+fn unknown_task_names_get_one_edit_suggestions() {
+    check_error(
+        b"set result to doubl using 3\n\
+task double using value as number\n\
+give back value * 2\n\
+end task\n",
+        1,
+        "Unknown task 'doubl'. Did you mean 'double'?",
+    );
+}
+
+#[test]
 fn missing_quotes_and_markdown_fences_get_specific_help() {
     check_error(
         b"show Hello there\n",

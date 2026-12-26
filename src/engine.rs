@@ -158,11 +158,12 @@ enum RangeDirection {
     Descending,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum BlockFlow {
     Normal,
     Break,
     Continue,
+    Return(Value),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -235,6 +236,7 @@ enum Action<'a> {
     ),
     Break,
     Continue,
+    GiveBack(Expression<'a>),
     /// `try` ... `otherwise` ... `end try`: skip a failed step and run the other block.
     Try(Program<'a>, Program<'a>),
 }
@@ -1441,10 +1443,13 @@ impl<'a> Run<'a, '_> {
         self.task_depth += 1;
         self.task_frame = true;
         let result = self.block(&task.body).and_then(|flow| {
-            if flow != BlockFlow::Normal {
+            if matches!(flow, BlockFlow::Break | BlockFlow::Continue) {
                 return Err(Fault::from(
                     "A task cannot leave through break or continue.",
                 ));
+            }
+            if let BlockFlow::Return(value) = flow {
+                return Ok(value);
             }
             self.count(task.return_line)?;
             let completed = self.completed;
@@ -1902,10 +1907,13 @@ impl<'a> Run<'a, '_> {
                     self.task_depth += 1;
                     self.task_frame = true;
                     let result = self.block(&task.body).and_then(|flow| {
-                        if flow != BlockFlow::Normal {
+                        if matches!(flow, BlockFlow::Break | BlockFlow::Continue) {
                             return Err(Fault::from(
                                 "A task cannot leave through break or continue.",
                             ));
+                        }
+                        if let BlockFlow::Return(value) = flow {
+                            return Ok(value);
                         }
                         self.count(task.return_line)?;
                         let completed = self.completed;
@@ -1967,6 +1975,7 @@ impl<'a> Run<'a, '_> {
                             BlockFlow::Normal => {}
                             BlockFlow::Continue => continue,
                             BlockFlow::Break => break,
+                            flow @ BlockFlow::Return(_) => return Ok(flow),
                         }
                     }
                 }
@@ -1982,6 +1991,7 @@ impl<'a> Run<'a, '_> {
                         BlockFlow::Normal => {}
                         BlockFlow::Continue => continue,
                         BlockFlow::Break => break,
+                        flow @ BlockFlow::Return(_) => return Ok(flow),
                     }
                 },
                 Action::RepeatUntil(condition, body) => loop {
@@ -1989,6 +1999,7 @@ impl<'a> Run<'a, '_> {
                         BlockFlow::Normal => {}
                         BlockFlow::Continue => {}
                         BlockFlow::Break => break,
+                        flow @ BlockFlow::Return(_) => return Ok(flow),
                     }
                     self.count(*line).map_err(|why| fail(why.into()))?;
                     let matched = condition
@@ -2005,6 +2016,7 @@ impl<'a> Run<'a, '_> {
                     let list = Rc::clone(list);
                     enum VisitFlow {
                         Break,
+                        Return(Value),
                         Fault(Fault),
                     }
                     let result = list.borrow().try_for_each(|item| {
@@ -2013,6 +2025,7 @@ impl<'a> Run<'a, '_> {
                         match self.block(body).map_err(VisitFlow::Fault)? {
                             BlockFlow::Normal | BlockFlow::Continue => Ok(()),
                             BlockFlow::Break => Err(VisitFlow::Break),
+                            BlockFlow::Return(value) => Err(VisitFlow::Return(value)),
                         }
                     });
                     self.values.remove(name);
@@ -2022,6 +2035,9 @@ impl<'a> Run<'a, '_> {
                             return Err(fail(error.to_string().into()));
                         }
                         Err(IterationError::Visit(VisitFlow::Break)) => {}
+                        Err(IterationError::Visit(VisitFlow::Return(value))) => {
+                            return Ok(BlockFlow::Return(value));
+                        }
                         Err(IterationError::Visit(VisitFlow::Fault(error))) => return Err(error),
                     }
                 }
@@ -2080,6 +2096,7 @@ impl<'a> Run<'a, '_> {
                             BlockFlow::Normal => {}
                             BlockFlow::Continue => {}
                             BlockFlow::Break => break,
+                            flow @ BlockFlow::Return(_) => return Ok(flow),
                         }
                         if current == end {
                             break;
@@ -2099,6 +2116,12 @@ impl<'a> Run<'a, '_> {
                 }
                 Action::Break => return Ok(BlockFlow::Break),
                 Action::Continue => return Ok(BlockFlow::Continue),
+                Action::GiveBack(expression) => {
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(fail)?;
+                    return Ok(BlockFlow::Return(value));
+                }
                 Action::TextReplace(name, old, new) => {
                     self.reject_constant(name).map_err(|why| fail(why.into()))?;
                     let old = old
@@ -2117,6 +2140,7 @@ impl<'a> Run<'a, '_> {
                 }
                 Action::Try(body, handler) => match self.block(body) {
                     Ok(BlockFlow::Normal) => {}
+                    Ok(flow @ BlockFlow::Return(_)) => return Ok(flow),
                     Ok(flow) => return Ok(flow),
                     // Steps that finished before the failure stay done. Only a
                     // skippable failure runs the handler, and only once.
