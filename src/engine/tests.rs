@@ -1782,10 +1782,18 @@ fn candidate_record_fields_copy_clear_and_text_conversion_work() {
 
     assert_eq!(
         run(
-            "show padded left \"Ada\" to 5\nshow padded right \"Ada\" to 5",
+            "show padded left \"Ada\" to 5\nshow padded right \"Ada\" to 5\nshow padded left \"é\" to 2\nshow padded left \"Ada\" to 0",
             "",
         ),
-        "  Ada\nAda  \n",
+        "  Ada\nAda  \n é\nAda\n",
+    );
+    let negative_width = check("show padded left \"Ada\" to -1").unwrap();
+    let error = negative_width
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(
+        error.contains("Text padding needs 0 or a positive whole-number width."),
+        "{error}"
     );
 }
 
@@ -1866,6 +1874,19 @@ fn candidate_numeric_helpers_and_text_parts_work() {
     let program = check("show square root of -1").unwrap();
     let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
     assert!(error.contains("A square root needs"));
+
+    let padded = check(
+        "try\n\
+show padded left \"x\" to 2000000\n\
+otherwise\n\
+show \"caught\"\n\
+end try",
+    )
+    .unwrap();
+    let mut output = Vec::new();
+    let error = padded.run(&mut &b""[..], &mut output).unwrap_err();
+    assert!(error.contains("The padded text is too large."), "{error}");
+    assert!(output.is_empty());
 }
 
 #[test]

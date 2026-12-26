@@ -702,7 +702,7 @@ fn parse_part<'a>(
         }
         let (width, width_kind) = parse_part(parts, pos, names, depth + 1)?;
         if width_kind != Kind::Number {
-            return Err("Text padding needs a positive whole-number width.".into());
+            return Err("Text padding needs 0 or a positive whole-number width.".into());
         }
         Ok((
             Expression::TextPad(Box::new(text), Box::new(width), left),

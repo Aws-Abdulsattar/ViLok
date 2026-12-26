@@ -920,31 +920,45 @@ impl Expression<'_> {
                 let width = width.number_value(values, value_limit, list_budget)?;
                 let Some(width) = width.to_i64() else {
                     return Err(Fault::skippable(
-                        "Text padding needs a positive whole-number width.",
+                        "Text padding needs 0 or a positive whole-number width.",
                     ));
                 };
                 if width < 0 {
                     return Err(Fault::skippable(
-                        "Text padding needs a positive whole-number width.",
+                        "Text padding needs 0 or a positive whole-number width.",
                     ));
                 }
-                let width = usize::try_from(width)
-                    .map_err(|_| Fault::skippable("The text padding width is too large."))?;
-                let count = text.chars().count();
+                let count = i64::try_from(text.chars().count())
+                    .map_err(|_| Fault::from("This text is too long to pad."))?;
                 if width <= count {
                     return Ok(Value::Text(text));
                 }
-                let padding = " ".repeat(width - count);
-                if padding.len() + text.len() > value_limit {
+                let padding_size = (width - count) as u128;
+                let total_size = text.len() as u128 + padding_size;
+                if total_size > value_limit as u128 {
                     return Err(Fault::from(
                         "The padded text is too large. Use a smaller width.",
                     ));
                 }
-                let padded = if *left {
-                    format!("{padding}{text}")
+                let total_size = usize::try_from(total_size)
+                    .map_err(|_| Fault::from("The padded text is too large."))?;
+                let padding_size = usize::try_from(padding_size)
+                    .map_err(|_| Fault::skippable("The text padding width is too large."))?;
+                let mut padded = String::new();
+                padded
+                    .try_reserve_exact(total_size)
+                    .map_err(|_| Fault::from("There is not enough memory to pad this text."))?;
+                if *left {
+                    for _ in 0..padding_size {
+                        padded.push(' ');
+                    }
+                    padded.push_str(&text);
                 } else {
-                    format!("{text}{padding}")
-                };
+                    padded.push_str(&text);
+                    for _ in 0..padding_size {
+                        padded.push(' ');
+                    }
+                }
                 Ok(Value::Text(padded.into()))
             }
             Self::ErrorMessage => {
