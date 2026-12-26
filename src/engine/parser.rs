@@ -65,11 +65,11 @@ const QUOTE_HELP: &str =
     "Use straight double quotes, like \"Hello\". Replace the curly quotes around the text.";
 const BRACKET_HELP: &str = "Add brackets to show which part comes first, like a + (b - c).";
 const DIAGNOSTIC_NAME_LIMIT: usize = 32;
-const COMMANDS: [&str; 16] = [
-    "set", "keep", "show", "ask", "if", "repeat", "while", "for", "try", "add", "remove",
+const COMMANDS: [&str; 17] = [
+    "set", "keep", "show", "ask", "if", "repeat", "while", "for", "try", "fail", "add", "remove",
     "replace", "note", "task", "break", "continue",
 ];
-const START_WORDS: &str = "Start with 'set', 'keep', 'show', 'ask', 'if', 'repeat', 'while', 'for', 'try', 'add', 'remove', 'replace', 'break', 'continue', 'note' or 'task'.";
+const START_WORDS: &str = "Start with 'set', 'keep', 'show', 'ask', 'if', 'repeat', 'while', 'for', 'try', 'fail', 'add', 'remove', 'replace', 'break', 'continue', 'note' or 'task'.";
 const RESERVED: &[&str] = &[
     "set",
     "keep",
@@ -106,6 +106,7 @@ const RESERVED: &[&str] = &[
     "remove",
     "replace",
     "try",
+    "fail",
     "break",
     "continue",
     "in",
@@ -2068,7 +2069,16 @@ fn near_miss(tokens: &[&str]) -> String {
     if lower != first
         && matches!(
             lower.as_str(),
-            "set" | "show" | "ask" | "if" | "repeat" | "try" | "otherwise" | "end" | "note"
+            "set"
+                | "show"
+                | "ask"
+                | "if"
+                | "repeat"
+                | "try"
+                | "fail"
+                | "otherwise"
+                | "end"
+                | "note"
         )
     {
         return format!("Commands are lowercase. Write '{lower}'.");
@@ -2837,6 +2847,24 @@ impl<'a> Parser<'a> {
                     }
                     define(names, name, kind)?;
                     Action::Set(name, value)
+                }
+                ["fail", "with", parts @ ..] if !parts.is_empty() => {
+                    let (message, kind) = expression(parts, names)?;
+                    if kind != Kind::Text {
+                        return Err(
+                            "The failure message must be text, like 'fail with \"Try again.\"'."
+                                .into(),
+                        );
+                    }
+                    Action::Fail(message)
+                }
+                ["fail"] | ["fail", "with"] => {
+                    return Err(
+                        "Add a message after 'fail with', like 'fail with \"Try again.\"'.".into(),
+                    );
+                }
+                ["fail", ..] => {
+                    return Err("Write 'fail with' followed by a text message.".into());
                 }
                 ["show"] => {
                     return Err("Add a value to show, like 'show \"Hello\"'.".into());

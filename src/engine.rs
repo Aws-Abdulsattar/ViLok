@@ -212,6 +212,7 @@ enum Action<'a> {
     RecordClear(&'a str),
     RecordCopy(&'a str, &'a str),
     Show(Expression<'a>),
+    Fail(Expression<'a>),
     Ask(&'a str, Kind),
     ListAdd(&'a str, Expression<'a>),
     ListInsert(&'a str, Term<'a>, Expression<'a>),
@@ -1782,6 +1783,20 @@ impl<'a> Run<'a, '_> {
                         let why = self.write_error();
                         return Err(fail(why.into()));
                     }
+                }
+                Action::Fail(expression) => {
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(fail)?;
+                    let message = value
+                        .as_text(self.value_limit)
+                        .map_err(|why| fail(why.into()))?;
+                    if message.trim().is_empty() {
+                        return Err(fail(Fault::skippable(
+                            "Add an error message after 'fail with'.",
+                        )));
+                    }
+                    return Err(fail(Fault::skippable(message)));
                 }
                 Action::Ask(name, kind) => {
                     self.reject_constant(name).map_err(|why| fail(why.into()))?;

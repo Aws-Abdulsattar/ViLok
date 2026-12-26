@@ -32,6 +32,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | List insert and clear | `insert value at position N of list`, `clear list`, natural `list contains value` |
 | First and last text letters | `first letter of text`, `last letter of text` |
 | Caught error text | `error message` inside candidate `try` / `otherwise` |
+| User-defined failures | `fail with text`, catchable by `try` |
 | Numeric helpers | `to the power of`, `square root of`, `percent of`, `round ... up/down` |
 | Text helpers | repeated text, remove text, text before/after separators |
 | Text search | `position of text in text`, `count text in text` (Unicode character positions; non-overlapping counts) |

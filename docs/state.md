@@ -151,6 +151,7 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | First and last text letters | `first letter of message`, `last letter of message` | Candidate Unicode character access; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Text search | `position of text in message`, `count text in message` | Candidate; positions count Unicode scalar values; matches are non-overlapping; empty search text errors | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Caught error text | `show error message` inside `otherwise` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| User-defined failures | `fail with "message"` | Candidate data failure; `try` may catch it; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Numeric helpers | powers, square roots, percentage, round up/down | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Text repeat/removal/extraction | repeated text, remove, before and after | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Record structural equality | `first is second` for fixed records | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
