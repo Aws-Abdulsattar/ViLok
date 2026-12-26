@@ -49,38 +49,20 @@ fn assert_success(output: &Output) {
 
 #[test]
 fn every_example_checks_without_prompting() {
-    for name in [
-        "price.vilok",
-        "quiz.vilok",
-        "shopping.vilok",
-        "savings.vilok",
-        "packing.vilok",
-        "practice.vilok",
-        "discount.vilok",
-        "decimal.vilok",
-        "list-basics.vilok",
-        "record-basics.vilok",
-        "try-basics.vilok",
-        "range-control.vilok",
-        "student-marks.vilok",
-        "inventory-calculator.vilok",
-        "expense-ledger.vilok",
-        "task-list-calculator.vilok",
-        "list-search.vilok",
-        "text-tidy.vilok",
-        "menu-calculator.vilok",
-        "task-composition.vilok",
-        "control-flow-candidates.vilok",
-        "text-adventure.vilok",
-        "contact-list.vilok",
-        "unit-converter.vilok",
-        "restaurant-billing.vilok",
-        "word-frequency.vilok",
-        "todo-list.vilok",
-        "payroll-demo.vilok",
-        "interactive-calculator.vilok",
-    ] {
-        let output = check(name);
+    let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let mut names = std::fs::read_dir(&examples_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".vilok"))
+        .collect::<Vec<_>>();
+    names.sort();
+    assert!(
+        !names.is_empty(),
+        "the examples directory must not be empty"
+    );
+    for name in names {
+        let output = check(&name);
         assert_success(&output);
         let stdout = text(&output.stdout);
         assert!(stdout.contains("Check passed."), "{name}: {stdout}");
