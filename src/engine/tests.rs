@@ -1911,6 +1911,28 @@ end task",
 }
 
 #[test]
+fn candidate_task_failures_report_the_task_call_chain() {
+    let program = check(
+        "set answer to outer using 0\n\
+task outer using value as number\n\
+set result to inner using value\n\
+give back result\n\
+end task\n\
+task inner using value as number\n\
+give back 1 / value\n\
+end task",
+    )
+    .unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Task 'outer':"), "{error}");
+    assert!(error.contains("Task 'inner':"), "{error}");
+    assert!(
+        error.contains("Line 7: You cannot divide by zero."),
+        "{error}"
+    );
+}
+
+#[test]
 fn candidate_tasks_support_nested_early_returns() {
     let source = "set answer to sign_name using -2\nshow answer\n\
 task sign_name using value as number\n\

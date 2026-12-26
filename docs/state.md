@@ -101,6 +101,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   number`, `is text`, `is a boolean/list/record`) are now implemented and
   tested, but remain proposals. Their decisions and limitations are in
   [type-inspection.md](design/type-inspection.md).
+- Candidate task failures now include task names along the call path while
+  retaining the failing source line and catchability classification.
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.
 - Whether the file type check should be `if kind of photo is "picture"`.

@@ -1558,9 +1558,15 @@ impl<'a> Run<'a, '_> {
         self.task_frame = caller_task_frame;
         self.values = caller_values;
         self.constants = caller_constants;
-        let value = result?;
+        let value = result.map_err(|fault| Fault {
+            why: format!("Task '{}': {}", task.name, fault.why),
+            skippable: fault.skippable,
+        })?;
         if value.kind() != task.return_kind {
-            return Err(Fault::from("The task returned a value of the wrong kind."));
+            return Err(Fault::from(format!(
+                "Task '{}' returned a value of the wrong kind.",
+                task.name
+            )));
         }
         Ok(value)
     }
@@ -2043,9 +2049,15 @@ impl<'a> Run<'a, '_> {
                     self.task_frame = caller_task_frame;
                     self.values = caller_values;
                     self.constants = caller_constants;
-                    let value = result?;
+                    let value = result.map_err(|fault| Fault {
+                        why: format!("Task '{}': {}", task.name, fault.why),
+                        skippable: fault.skippable,
+                    })?;
                     if value.kind() != task.return_kind {
-                        return Err(fail("The task returned a value of the wrong kind.".into()));
+                        return Err(fail(
+                            format!("Task '{}' returned a value of the wrong kind.", task.name)
+                                .into(),
+                        ));
                     }
                     self.set_value(name, value)
                         .map_err(|why| fail(why.into()))?;

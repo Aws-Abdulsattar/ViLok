@@ -73,6 +73,11 @@ Returning calls and procedure calls both check argument count and kinds before
 the run. A procedure cannot be used where a task result is required; use its
 `do` form as a standalone step instead.
 
+When a task fails at runtime, the diagnostic preserves the failing source line
+and adds each task name on the way back to the caller. This context does not
+change whether the failure is catchable: resource and internal failures remain
+uncatchable by ordinary `try`.
+
 A task that ends without `give back` is a procedure and runs with `do`:
 
 ```text
