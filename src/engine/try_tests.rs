@@ -199,6 +199,47 @@ fn candidate_error_message_is_available_in_otherwise() {
 }
 
 #[test]
+fn candidate_user_failures_can_be_caught_and_report_their_message() {
+    assert_eq!(
+        run(
+            "try\nfail with \"This amount is too large.\"\nshow \"not reached\"\notherwise\nshow error message\nend try\nshow \"Continued\"",
+            "",
+        ),
+        "Line 2: This amount is too large. Steps completed: 0.\nContinued\n",
+    );
+
+    let program = check("fail with \"Stopped deliberately.\"").unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 1: Stopped deliberately."));
+
+    rejects(
+        "set amount to 5\nfail with amount",
+        "The failure message must be text",
+    );
+    rejects("fail maybe \"Stop\"", "Write 'fail with'");
+    rejects("set fail to 1", "'fail' is a reserved word");
+
+    let task_failure = run(
+        "try\nset answer to reject using \"bad\"\notherwise\nshow error message\nend try\n\
+task reject using value as text\nfail with \"Rejected\" with value\ngive back value\nend task",
+        "",
+    );
+    assert!(task_failure.contains("Rejected bad"), "{task_failure}");
+}
+
+#[test]
+fn candidate_user_failure_requires_nonblank_message() {
+    let program = check("try\nfail with \"  \"\notherwise\nshow error message\nend try").unwrap();
+    let mut output = Vec::new();
+    program.run(&mut &b""[..], &mut output).unwrap();
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .contains("Add an error message after 'fail with'.")
+    );
+}
+
+#[test]
 fn otherwise_is_required() {
     rejects(
         "try\n    show \"x\"\nend try",

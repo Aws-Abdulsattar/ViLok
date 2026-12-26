@@ -1463,6 +1463,47 @@ if \"grade\" is in product\nshow \"wrong\"\notherwise\nshow \"no grade\"\nend if
 }
 
 #[test]
+fn candidate_type_inspection_and_type_checks_run() {
+    let source = "set age as number to 18\n\
+set name as text to \"Maya\"\n\
+set ready as boolean to yes\n\
+set scores to list of 80, 95\n\
+set flags to list of yes, no\n\
+set profile to record\n\
+    active: yes\n\
+end record\n\
+show type of age\n\
+show type of name\n\
+show type of ready\n\
+show type of scores\n\
+show type of flags\n\
+show type of profile\n\
+show type of \"hello\"\n\
+if age is a number and name is text and scores is a list and profile is a record\n\
+    show \"types match\"\n\
+end if\n\
+if ready is a number\n\
+    show \"wrong type\"\n\
+otherwise\n\
+    show \"ready is not a number\"\n\
+end if";
+    assert_eq!(
+        run(source, ""),
+        "number\ntext\nboolean\nlist of numbers\nlist of booleans\nrecord\ntext\ntypes match\nready is not a number\n"
+    );
+}
+
+#[test]
+fn candidate_type_inspection_reports_missing_and_unknown_values() {
+    rejects("show type of", "Add a value after 'type of'");
+    rejects("show type of missing", "'missing' might have no value here");
+    rejects(
+        "set age to 18\nif age is a animal\nend if",
+        "Choose a known type after 'is a'",
+    );
+}
+
+#[test]
 fn candidate_list_data_processing_expressions() {
     let source = "set scores to list of 40, 90, 40, 70\n\
 set location to position of 90 in scores\n\
@@ -1643,9 +1684,87 @@ fn candidate_list_map_and_filter_tasks_work() {
         "2, 4, 6\n2, 3\n",
     );
 
+    assert_eq!(
+        run(
+            "set numbers to list of 1, 2, 3\nset large to filter numbers using above_three\nshow length of large\ntask above_three using value as number\ngive back value is more than 3\nend task",
+            "",
+        ),
+        "0\n",
+    );
+
+    assert_eq!(
+        run(
+            "set numbers to list of 1, 2\n\
+set empty to filter numbers using above_ten\n\
+set copied to copy of empty\n\
+set reversed to reverse empty\n\
+set combined to combine empty with copied\n\
+set ordered to sorted empty\n\
+set mapped to map empty using double\n\
+set returned to copy_values using empty\n\
+set count to count_values using empty\n\
+show count\n\
+show sum of empty\n\
+show position of 1 in empty\n\
+show count 1 in empty\n\
+if empty contains 1\n\
+show \"Unexpected match\"\n\
+otherwise\n\
+show \"No match\"\n\
+end if\n\
+show empty joined by \",\"\n\
+show length of empty\n\
+show length of copied\n\
+show length of reversed\n\
+show length of combined\n\
+show length of ordered\n\
+show length of mapped\n\
+show length of returned\n\
+clear copied\n\
+show length of copied\n\
+add 5 to copied\n\
+show copied\n\
+task above_ten using value as number\n\
+give back value is more than 10\n\
+end task\n\
+task double using value as number\n\
+give back value * 2\n\
+end task\n\
+task count_values using values as list of number\n\
+give back length of values\n\
+end task\n\
+task copy_values using values as list of number\n\
+give back copy of values\n\
+end task",
+            "",
+        ),
+        "0\n0\n0\n0\nNo match\n\n0\n0\n0\n0\n0\n0\n0\n0\n5\n",
+    );
+
+    for expression in ["minimum of empty", "maximum of empty", "average of empty"] {
+        let source = format!(
+            "set numbers to list of 1\n\
+set empty to filter numbers using above_ten\n\
+try\nshow {expression}\notherwise\nshow error message\nend try\n\
+task above_ten using value as number\ngive back value is more than 10\nend task"
+        );
+        assert!(
+            run(&source, "").contains("This list is empty,"),
+            "{expression}"
+        );
+    }
+
     rejects(
         "set names to list of \"Maya\"\nset result to map names using no_task",
         "Unknown task",
+    );
+    rejects(
+        "set numbers to list of 1\n\
+set doubled to map numbers using doubl\n\
+task double using value as number\n\
+give back value * 2\n\
+end task",
+        "Unknown task 'doubl'. Did you mean 'double'?",
     );
 }
 
@@ -1697,6 +1816,31 @@ fn candidate_list_insert_clear_and_membership_work() {
         "set names to list of \"Maya\"\nif names contains 1\nshow \"Wrong\"\nend if",
         "This list holds text",
     );
+}
+
+#[test]
+fn candidate_first_and_last_list_items_use_one_based_endpoints() {
+    assert_eq!(
+        run(
+            "set names to list of \"Maya\", \"Asha\", \"Noor\"\nshow first item of names\nshow last item of names",
+            "",
+        ),
+        "Maya\nNoor\n",
+    );
+
+    let empty_result = check(
+        "set numbers to list of 1\n\
+set none to filter numbers using above_ten\n\
+show first item of none\n\
+task above_ten using value as number\n\
+give back value is more than 10\n\
+end task",
+    )
+    .unwrap();
+    let error = empty_result
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(error.contains("This list is empty, so it has no first item."));
 }
 
 #[test]
@@ -1767,6 +1911,18 @@ end task",
 }
 
 #[test]
+fn candidate_tasks_support_nested_early_returns() {
+    let source = "set answer to sign_name using -2\nshow answer\n\
+task sign_name using value as number\n\
+if value is less than 0\n\
+give back \"negative\"\n\
+end if\n\
+give back \"nonnegative\"\n\
+end task";
+    assert_eq!(run(source, ""), "negative\n");
+}
+
+#[test]
 fn candidate_procedures_run_private_steps_without_results() {
     let source = "set total to 0\n\
 do add_two using 3\n\
@@ -1778,4 +1934,62 @@ end task";
     // separate procedure keyword. This test checks private frames after the
     // no-return form is recognized.
     assert_eq!(run(source, ""), "0\n");
+}
+
+#[test]
+fn procedures_cannot_be_used_as_value_returning_tasks() {
+    rejects(
+        "set answer to announce using 1\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Task 'announce' does not return a value. Use 'do announce' to run it.",
+    );
+
+    rejects(
+        "set numbers to list of 1\n\
+set mapped to map numbers using announce\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Task 'announce' does not return a value, so it cannot map this list.",
+    );
+    rejects(
+        "do announc using 1\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Unknown task procedure 'announc'. Did you mean 'announce'?",
+    );
+    rejects(
+        "do announce\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Run task procedure 'announce' with 'do announce using' and its inputs.",
+    );
+    rejects(
+        "do announce using 1, 2\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Task 'announce' needs 1 input, but this call supplies 2 inputs.",
+    );
+    rejects(
+        "do announce using \"text\"\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Input 'value' for task 'announce' must be numbers, not text.",
+    );
+
+    assert_eq!(
+        run(
+            "set answer to outer using 3\nshow answer\n\
+task outer using value as number\ndo announce using value\ngive back value\nend task\n\
+task announce using value as number\nshow value\nend task",
+            "",
+        ),
+        "3\n3\n",
+    );
 }

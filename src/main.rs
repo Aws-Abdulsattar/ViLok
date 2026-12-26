@@ -3,8 +3,46 @@ use vilok::engine;
 
 use std::{env, fs, io, path::Path, process::ExitCode};
 
-const USAGE: &str =
-    "Commands: 'vilok demo', 'vilok check price.vilok' and 'vilok run price.vilok'.";
+const USAGE: &str = "Commands: 'vilok demo', 'vilok check price.vilok', 'vilok diagnostics price.vilok' and 'vilok run price.vilok'.";
+
+fn json_string(value: &str) -> String {
+    let mut escaped = String::from("\"");
+    for character in value.chars() {
+        match character {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            character if character.is_control() => {
+                use std::fmt::Write;
+                let _ = write!(escaped, "\\u{:04x}", character as u32);
+            }
+            character => escaped.push(character),
+        }
+    }
+    escaped.push('"');
+    escaped
+}
+
+fn diagnostic_json(source: &str, message: &str) -> String {
+    let line = message
+        .strip_prefix("Line ")
+        .and_then(|rest| rest.split_once(':'))
+        .and_then(|(line, _)| line.parse::<usize>().ok())
+        .unwrap_or(1);
+    let excerpt = source
+        .lines()
+        .nth(line.saturating_sub(1))
+        .unwrap_or("")
+        .trim();
+    let message = message.strip_suffix(" No steps ran.").unwrap_or(message);
+    format!(
+        "{{\"diagnostics\":[{{\"line\":{line},\"message\":{},\"source\":{}}}],\"passed\":false}}",
+        json_string(message),
+        json_string(excerpt),
+    )
+}
 
 fn read_source(path: &Path, budgets: &Budgets) -> Result<String, String> {
     // The caller grants access to this one source file on the command line.
@@ -42,6 +80,23 @@ fn cli() -> Result<(), String> {
     let run = match command.as_deref().and_then(|s| s.to_str()) {
         Some("run") => true,
         Some("check") => false,
+        Some("diagnostics") => {
+            let file = args.next().ok_or(USAGE)?;
+            if args.next().is_some() {
+                return Err(USAGE.into());
+            }
+            let source = read_source(Path::new(&file), &budgets)?;
+            match engine::check_with_budgets(&source, &budgets) {
+                Ok(_) => {
+                    println!("{{\"diagnostics\":[],\"passed\":true}}");
+                    return Ok(());
+                }
+                Err(message) => {
+                    println!("{}", diagnostic_json(&source, &message));
+                    return Ok(());
+                }
+            }
+        }
         Some("demo") if args.len() == 0 => {
             return engine::check(include_str!("../examples/quiz.vilok"))?
                 .run(&mut io::stdin().lock(), &mut io::stdout().lock());
@@ -49,7 +104,7 @@ fn cli() -> Result<(), String> {
         Some("demo") => return Err(USAGE.into()),
         Some("--help" | "-h") => {
             println!(
-                "ViLok {}\nCommands:\n  demo\n  check <file.vilok>\n  run <file.vilok>",
+                "ViLok {}\nCommands:\n  demo\n  check <file.vilok>\n  diagnostics <file.vilok>\n  run <file.vilok>",
                 env!("CARGO_PKG_VERSION")
             );
             return Ok(());

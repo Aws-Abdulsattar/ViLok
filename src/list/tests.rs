@@ -357,6 +357,17 @@ fn clear_releases_every_item_and_resets_the_kind() {
 }
 
 #[test]
+fn clear_keeps_the_kind_of_a_typed_list() {
+    let budget = RunBudget::new();
+    let mut list: List<ListElement> =
+        List::new_typed(ElementKind::Text, ListLimits::default(), &budget);
+    list.add(ListElement::text("first").unwrap()).unwrap();
+    list.clear();
+    assert_eq!(list.kind(), Some(ElementKind::Text));
+    assert!(list.add(ListElement::number(1)).is_err());
+}
+
+#[test]
 fn remove_of_absent_item_changes_nothing() {
     let mut list: List<Rc<str>> = List::empty();
     list.add(Rc::from("apple")).unwrap();

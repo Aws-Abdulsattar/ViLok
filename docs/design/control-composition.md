@@ -69,6 +69,10 @@ execution. Task calls are private and caller values are never exposed through
 an alias. Collection parameters and collection results use the existing
 homogeneous list kinds.
 
+Returning calls and procedure calls both check argument count and kinds before
+the run. A procedure cannot be used where a task result is required; use its
+`do` form as a standalone step instead.
+
 A task that ends without `give back` is a procedure and runs with `do`:
 
 ```text

@@ -2,9 +2,7 @@ mod parser;
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
-use crate::list::{
-    ElementKind, IterationError, List, ListElement, ListItem, ListLimits, RunBudget,
-};
+use crate::list::{ElementKind, IterationError, List, ListElement, ListLimits, RunBudget};
 use crate::record::{FieldSpec, Record, RecordLimits, RecordRunBudget, RecordSchema, RecordValue};
 
 use std::cell::RefCell;
@@ -19,6 +17,18 @@ enum Kind {
     Boolean,
     List(ElementKind),
     Record,
+}
+
+fn kind_name_for_inspection(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Number => "number",
+        Kind::Text => "text",
+        Kind::Boolean => "boolean",
+        Kind::List(ElementKind::Text) => "list of text",
+        Kind::List(ElementKind::Number | ElementKind::Decimal) => "list of numbers",
+        Kind::List(ElementKind::Boolean) => "list of booleans",
+        Kind::Record => "record",
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -36,7 +46,11 @@ impl Value {
             Self::Number(_) => Kind::Number,
             Self::Text(_) => Kind::Text,
             Self::Boolean(_) => Kind::Boolean,
-            Self::List(list) => Kind::List(list.borrow().kind().expect("lists are not empty")),
+            Self::List(list) => Kind::List(
+                list.borrow()
+                    .kind()
+                    .expect("language lists retain their type when empty"),
+            ),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -95,12 +109,14 @@ enum Sign {
 
 enum Expression<'a> {
     Single(Term<'a>),
+    TypeOf(Kind),
     Chain(Sign, Vec<Expression<'a>>),
     Round(Box<Expression<'a>>, u32),
     Boolean(Box<Condition<'a>>),
-    List(Vec<Term<'a>>),
+    List(Vec<Term<'a>>, ElementKind),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
+    ListEnd(&'a str, bool),
     ListCopy(&'a str),
     ListReverse(&'a str),
     ListCombine(&'a str, &'a str),
@@ -109,6 +125,8 @@ enum Expression<'a> {
     ListRange(&'a str, Term<'a>, Term<'a>),
     ListPosition(Box<Expression<'a>>, &'a str),
     ListCount(Box<Expression<'a>>, &'a str),
+    TextPosition(Box<Expression<'a>>, &'a str),
+    TextCount(Box<Expression<'a>>, &'a str),
     ListSum(&'a str),
     ListMinimum(&'a str),
     ListMaximum(&'a str),
@@ -158,11 +176,12 @@ enum RangeDirection {
     Descending,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum BlockFlow {
     Normal,
     Break,
     Continue,
+    Return(Value),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -185,6 +204,7 @@ struct Comparison<'a> {
 }
 
 enum Condition<'a> {
+    Static(bool),
     Check(Comparison<'a>),
     Value(Term<'a>),
     In(Box<Expression<'a>>, &'a str),
@@ -208,6 +228,7 @@ enum Action<'a> {
     RecordClear(&'a str),
     RecordCopy(&'a str, &'a str),
     Show(Expression<'a>),
+    Fail(Expression<'a>),
     Ask(&'a str, Kind),
     ListAdd(&'a str, Expression<'a>),
     ListInsert(&'a str, Term<'a>, Expression<'a>),
@@ -235,6 +256,7 @@ enum Action<'a> {
     ),
     Break,
     Continue,
+    GiveBack(Expression<'a>),
     /// `try` ... `otherwise` ... `end try`: skip a failed step and run the other block.
     Try(Program<'a>, Program<'a>),
 }
@@ -374,8 +396,21 @@ fn snapshot_list(values: &Values, name: &str) -> Result<Vec<ListElement>, Fault>
         .map_err(|error| Fault::from(error.to_string()))
 }
 
-fn derived_list(elements: Vec<ListElement>, list_budget: &RunBudget) -> Result<Value, Fault> {
-    let mut list = List::new(ListLimits::default(), list_budget);
+fn list_element_kind(values: &Values<'_>, name: &str) -> ElementKind {
+    let Some(Value::List(list)) = values.get(name) else {
+        unreachable!("checked list expressions use a list here")
+    };
+    list.borrow()
+        .kind()
+        .expect("language lists retain their type when empty")
+}
+
+fn derived_list(
+    elements: Vec<ListElement>,
+    kind: ElementKind,
+    list_budget: &RunBudget,
+) -> Result<Value, Fault> {
+    let mut list = List::new_typed(kind, ListLimits::default(), list_budget);
     for element in elements {
         list.add(element)
             .map_err(|error| Fault::from(error.to_string()))?;
@@ -413,6 +448,7 @@ impl Expression<'_> {
                 value_limit,
                 list_budget,
             )?)),
+            Self::TypeOf(kind) => Ok(Value::Text(Rc::from(kind_name_for_inspection(*kind)))),
             Self::Round(expression, places) => {
                 let Value::Number(number) =
                     expression.evaluate(values, value_limit, list_budget)?
@@ -455,8 +491,8 @@ impl Expression<'_> {
                 }
                 Ok(Value::Number(total))
             }
-            Self::List(items) => {
-                let mut list = List::new(ListLimits::default(), list_budget);
+            Self::List(items, kind) => {
+                let mut list = List::new_typed(*kind, ListLimits::default(), list_budget);
                 for item in items {
                     let element = list_element(item.get(values))?;
                     list.add(element).map_err(|error| error.to_string())?;
@@ -481,39 +517,57 @@ impl Expression<'_> {
                 let item = list.get(index).map_err(|error| error.to_string())?.clone();
                 Ok(value_from_list_element(item))
             }
+            Self::ListEnd(name, first) => {
+                let Some(Value::List(list)) = values.get(name) else {
+                    unreachable!("check requires a list here")
+                };
+                let list = list.borrow();
+                if list.is_empty() {
+                    return Err(Fault::skippable(if *first {
+                        "This list is empty, so it has no first item."
+                    } else {
+                        "This list is empty, so it has no last item."
+                    }));
+                }
+                let index = if *first { 0 } else { list.len() - 1 };
+                let item = list.get(index).map_err(|error| error.to_string())?.clone();
+                Ok(value_from_list_element(item))
+            }
             Self::ListCopy(name) => {
                 let elements = snapshot_list(values, name)?;
-                derived_list(elements, list_budget)
+                derived_list(elements, list_element_kind(values, name), list_budget)
             }
             Self::ListReverse(name) => {
                 let mut elements = snapshot_list(values, name)?;
                 elements.reverse();
-                derived_list(elements, list_budget)
+                derived_list(elements, list_element_kind(values, name), list_budget)
             }
             Self::ListCombine(left, right) => {
                 let mut elements = snapshot_list(values, left)?;
                 elements.extend(snapshot_list(values, right)?);
-                derived_list(elements, list_budget)
+                derived_list(elements, list_element_kind(values, left), list_budget)
             }
             Self::ListSort(name) => {
                 let mut elements = snapshot_list(values, name)?;
-                let kind = elements.first().and_then(ListElement::kind);
+                let kind = list_element_kind(values, name);
                 match kind {
-                    Some(ElementKind::Text) => {
+                    ElementKind::Text => {
                         elements.sort_by(|left, right| left.as_text().cmp(&right.as_text()))
                     }
-                    Some(ElementKind::Number) => elements.sort_by_key(numeric_element),
-                    Some(ElementKind::Decimal) => elements.sort_by_key(numeric_element),
-                    Some(ElementKind::Boolean) | None => {
+                    ElementKind::Number | ElementKind::Decimal => {
+                        elements.sort_by_key(numeric_element)
+                    }
+                    ElementKind::Boolean => {
                         return Err(Fault::skippable(
                             "Only text or numeric lists can be sorted.",
                         ));
                     }
                 }
-                derived_list(elements, list_budget)
+                derived_list(elements, kind, list_budget)
             }
             Self::ListUnique(name) => {
                 let elements = snapshot_list(values, name)?;
+                let kind = list_element_kind(values, name);
                 let mut unique = Vec::new();
                 unique
                     .try_reserve_exact(elements.len())
@@ -523,7 +577,7 @@ impl Expression<'_> {
                         unique.push(element);
                     }
                 }
-                derived_list(unique, list_budget)
+                derived_list(unique, kind, list_budget)
             }
             Self::ListRange(name, start, end) => {
                 let elements = snapshot_list(values, name)?;
@@ -537,7 +591,11 @@ impl Expression<'_> {
                 let len = elements.len();
                 let start = checked_list_index(start, len).map_err(Fault::skippable)?;
                 let end = checked_list_index(end, len).map_err(Fault::skippable)?;
-                derived_list(elements[start..=end].to_vec(), list_budget)
+                derived_list(
+                    elements[start..=end].to_vec(),
+                    list_element_kind(values, name),
+                    list_budget,
+                )
             }
             Self::ListPosition(value, name) => {
                 let wanted = value.evaluate(values, value_limit, list_budget)?;
@@ -558,6 +616,37 @@ impl Expression<'_> {
                     .filter(|element| *element == &wanted)
                     .count();
                 Ok(Value::Number(Decimal::from(count as i64)))
+            }
+            Self::TextPosition(needle, name) => {
+                let Value::Text(needle) = needle.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires text here")
+                };
+                let Some(Value::Text(text)) = values.get(name) else {
+                    unreachable!("check requires text here")
+                };
+                if needle.is_empty() {
+                    return Err(Fault::skippable("Search text must not be empty."));
+                }
+                let position = text
+                    .find(&*needle)
+                    .map_or(0, |byte| text[..byte].chars().count() + 1);
+                let position = i64::try_from(position)
+                    .map_err(|_| Fault::from("This text is too long to search."))?;
+                Ok(Value::Number(Decimal::from(position)))
+            }
+            Self::TextCount(needle, name) => {
+                let Value::Text(needle) = needle.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires text here")
+                };
+                let Some(Value::Text(text)) = values.get(name) else {
+                    unreachable!("check requires text here")
+                };
+                if needle.is_empty() {
+                    return Err(Fault::skippable("Search text must not be empty."));
+                }
+                let count = i64::try_from(text.match_indices(&*needle).count())
+                    .map_err(|_| Fault::from("This text has too many matches to count."))?;
+                Ok(Value::Number(Decimal::from(count)))
             }
             Self::ListSum(name) => {
                 let elements = snapshot_list(values, name)?;
@@ -645,7 +734,7 @@ impl Expression<'_> {
                     .iter()
                     .map(|field| ListElement::text_rc(Rc::from(field.name())))
                     .collect::<Vec<_>>();
-                derived_list(elements, list_budget)
+                derived_list(elements, ElementKind::Text, list_budget)
             }
             Self::Absolute(expression) => {
                 let Value::Number(number) =
@@ -1088,7 +1177,7 @@ fn split_text(
             "Split at something with at least one character, like \",\".",
         ));
     }
-    let mut list = List::new(ListLimits::default(), list_budget);
+    let mut list = List::new_typed(ElementKind::Text, ListLimits::default(), list_budget);
     let mut add = |piece: &str| -> Result<(), Fault> {
         let element = ListElement::text(piece).map_err(|error| error.to_string())?;
         list.add(element).map_err(|error| error.to_string())?;
@@ -1296,6 +1385,7 @@ impl Condition<'_> {
         list_budget: &RunBudget,
     ) -> Result<bool, Fault> {
         match self {
+            Self::Static(value) => Ok(*value),
             Self::Check(comparison) => comparison.evaluate(values, value_limit, list_budget),
             Self::Value(term) => Ok(matches!(term.get(values), Value::Boolean(true))),
             Self::In(value, target) => {
@@ -1441,10 +1531,13 @@ impl<'a> Run<'a, '_> {
         self.task_depth += 1;
         self.task_frame = true;
         let result = self.block(&task.body).and_then(|flow| {
-            if flow != BlockFlow::Normal {
+            if matches!(flow, BlockFlow::Break | BlockFlow::Continue) {
                 return Err(Fault::from(
                     "A task cannot leave through break or continue.",
                 ));
+            }
+            if let BlockFlow::Return(value) = flow {
+                return Ok(value);
             }
             self.count(task.return_line)?;
             let completed = self.completed;
@@ -1600,7 +1693,12 @@ impl<'a> Run<'a, '_> {
                         let element = list_element(mapped_value).map_err(|why| fail(why.into()))?;
                         mapped.push(element);
                     }
-                    let value = derived_list(mapped, &self.list_budget).map_err(fail)?;
+                    let value = derived_list(
+                        mapped,
+                        list_element_kind(&self.values, list_name),
+                        &self.list_budget,
+                    )
+                    .map_err(fail)?;
                     self.set_value(name, value)
                         .map_err(|why| fail(why.into()))?;
                 }
@@ -1630,10 +1728,12 @@ impl<'a> Run<'a, '_> {
                             selected.push(element);
                         }
                     }
-                    if selected.is_empty() {
-                        return Err(fail(Fault::skippable("No items matched the filter.")));
-                    }
-                    let value = derived_list(selected, &self.list_budget).map_err(fail)?;
+                    let value = derived_list(
+                        selected,
+                        list_element_kind(&self.values, list_name),
+                        &self.list_budget,
+                    )
+                    .map_err(fail)?;
                     self.set_value(name, value)
                         .map_err(|why| fail(why.into()))?;
                 }
@@ -1730,6 +1830,20 @@ impl<'a> Run<'a, '_> {
                         let why = self.write_error();
                         return Err(fail(why.into()));
                     }
+                }
+                Action::Fail(expression) => {
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(fail)?;
+                    let message = value
+                        .as_text(self.value_limit)
+                        .map_err(|why| fail(why.into()))?;
+                    if message.trim().is_empty() {
+                        return Err(fail(Fault::skippable(
+                            "Add an error message after 'fail with'.",
+                        )));
+                    }
+                    return Err(fail(Fault::skippable(message)));
                 }
                 Action::Ask(name, kind) => {
                     self.reject_constant(name).map_err(|why| fail(why.into()))?;
@@ -1902,10 +2016,13 @@ impl<'a> Run<'a, '_> {
                     self.task_depth += 1;
                     self.task_frame = true;
                     let result = self.block(&task.body).and_then(|flow| {
-                        if flow != BlockFlow::Normal {
+                        if matches!(flow, BlockFlow::Break | BlockFlow::Continue) {
                             return Err(Fault::from(
                                 "A task cannot leave through break or continue.",
                             ));
+                        }
+                        if let BlockFlow::Return(value) = flow {
+                            return Ok(value);
                         }
                         self.count(task.return_line)?;
                         let completed = self.completed;
@@ -1967,6 +2084,7 @@ impl<'a> Run<'a, '_> {
                             BlockFlow::Normal => {}
                             BlockFlow::Continue => continue,
                             BlockFlow::Break => break,
+                            flow @ BlockFlow::Return(_) => return Ok(flow),
                         }
                     }
                 }
@@ -1982,6 +2100,7 @@ impl<'a> Run<'a, '_> {
                         BlockFlow::Normal => {}
                         BlockFlow::Continue => continue,
                         BlockFlow::Break => break,
+                        flow @ BlockFlow::Return(_) => return Ok(flow),
                     }
                 },
                 Action::RepeatUntil(condition, body) => loop {
@@ -1989,6 +2108,7 @@ impl<'a> Run<'a, '_> {
                         BlockFlow::Normal => {}
                         BlockFlow::Continue => {}
                         BlockFlow::Break => break,
+                        flow @ BlockFlow::Return(_) => return Ok(flow),
                     }
                     self.count(*line).map_err(|why| fail(why.into()))?;
                     let matched = condition
@@ -2005,6 +2125,7 @@ impl<'a> Run<'a, '_> {
                     let list = Rc::clone(list);
                     enum VisitFlow {
                         Break,
+                        Return(Value),
                         Fault(Fault),
                     }
                     let result = list.borrow().try_for_each(|item| {
@@ -2013,6 +2134,7 @@ impl<'a> Run<'a, '_> {
                         match self.block(body).map_err(VisitFlow::Fault)? {
                             BlockFlow::Normal | BlockFlow::Continue => Ok(()),
                             BlockFlow::Break => Err(VisitFlow::Break),
+                            BlockFlow::Return(value) => Err(VisitFlow::Return(value)),
                         }
                     });
                     self.values.remove(name);
@@ -2022,6 +2144,9 @@ impl<'a> Run<'a, '_> {
                             return Err(fail(error.to_string().into()));
                         }
                         Err(IterationError::Visit(VisitFlow::Break)) => {}
+                        Err(IterationError::Visit(VisitFlow::Return(value))) => {
+                            return Ok(BlockFlow::Return(value));
+                        }
                         Err(IterationError::Visit(VisitFlow::Fault(error))) => return Err(error),
                     }
                 }
@@ -2080,6 +2205,7 @@ impl<'a> Run<'a, '_> {
                             BlockFlow::Normal => {}
                             BlockFlow::Continue => {}
                             BlockFlow::Break => break,
+                            flow @ BlockFlow::Return(_) => return Ok(flow),
                         }
                         if current == end {
                             break;
@@ -2099,6 +2225,12 @@ impl<'a> Run<'a, '_> {
                 }
                 Action::Break => return Ok(BlockFlow::Break),
                 Action::Continue => return Ok(BlockFlow::Continue),
+                Action::GiveBack(expression) => {
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(fail)?;
+                    return Ok(BlockFlow::Return(value));
+                }
                 Action::TextReplace(name, old, new) => {
                     self.reject_constant(name).map_err(|why| fail(why.into()))?;
                     let old = old
@@ -2117,6 +2249,7 @@ impl<'a> Run<'a, '_> {
                 }
                 Action::Try(body, handler) => match self.block(body) {
                     Ok(BlockFlow::Normal) => {}
+                    Ok(flow @ BlockFlow::Return(_)) => return Ok(flow),
                     Ok(flow) => return Ok(flow),
                     // Steps that finished before the failure stay done. Only a
                     // skippable failure runs the handler, and only once.

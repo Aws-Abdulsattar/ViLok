@@ -67,6 +67,8 @@ end if
 
 Tidy and take apart text the same way: `trimmed answer` drops spaces at both ends, `replace every "cat" with "dog" in story` changes all matches, `split row at ","` and `split sentence at spaces` make a list, `words joined by ", "` makes text again, and `letter 1 of name` or `letters 2 through 4 of name` pick letters, counting from 1. A letter number past the end is an error, and `try` can catch it.
 
+Candidate text search is also executable: `position of "World" in message` returns the one-based Unicode character position, or `0` when not found; `count "l" in message` counts non-overlapping matches. Matching is exact, and an empty search text causes a catchable error. This wording is not yet approved.
+
 ## Skip a failed step
 
 ```text
@@ -91,6 +93,11 @@ otherwise
 end try
 ```
 
+Candidate explicit failures use `fail with "message"`. A surrounding `try`
+can catch this data failure, and `error message` in its handler reports the
+message. A blank message is refused. This syntax is implemented but still
+awaits approval.
+
 ## Change the quiz
 
 Open `examples/quiz.vilok`. Change the question to `What is 6 + 6?`, the expected answer to `12`, and the hint to `The answer is 12.` Save the file. From the repository folder, run `cargo run -- run examples/quiz.vilok`.
@@ -101,7 +108,11 @@ Type `12` to see `Correct!`. Run it again and type `10` to see the hint. Try `ex
 
 Run `vilok check hello.vilok`, then `vilok run hello.vilok`. From source, use `cargo run --` in place of `vilok`.
 
-This preview supports only the commands above. Names use lowercase English letters with `_` only between letters; the named words (`set`, `to`, `is`, `show`, `ask`, `for`, `text`, `number`, `as`, `if`, `otherwise`, `end`, `repeat`, `times`, `try`, `contains`, `starts`, `ends`, `uppercase`, `lowercase`, `trimmed`, `every`, `split`, `spaces`, `joined`, `letter`, `letters`, `through`, `not`, `more`, `less`, `than`, `at`, `least`, `most`, `and`, `or`, `with`, `note`) are reserved. Text fits on one line without double quotes inside it. A program can nest 32 blocks and 32 brackets and run up to one million steps.
+For editor or agent tooling, `vilok diagnostics hello.vilok` prints one JSON
+diagnostic result with a line number and source excerpt. A valid program prints
+`{"diagnostics":[],"passed":true}`.
+
+This preview supports only the commands above. Names use lowercase English letters with `_` only between letters; the named words (`set`, `to`, `is`, `show`, `ask`, `for`, `text`, `number`, `as`, `if`, `otherwise`, `end`, `repeat`, `times`, `try`, `fail`, `contains`, `starts`, `ends`, `uppercase`, `lowercase`, `trimmed`, `every`, `split`, `spaces`, `joined`, `letter`, `letters`, `through`, `not`, `more`, `less`, `than`, `at`, `least`, `most`, `and`, `or`, `with`, `note`) are reserved. Text fits on one line without double quotes inside it. A program can nest 32 blocks and 32 brackets and run up to one million steps.
 
 ## Candidate control and membership syntax
 
@@ -135,20 +146,29 @@ The following derived-list forms are executable proposals, not approved syntax:
 
 ```text
 set prices to list of 12.5, 30, 8.25
+set first_price to first item of prices
+set last_price to last item of prices
 set location to position of 30 in prices
 set matches to count 30 in prices
 set selected to items 1 through 2 of prices
+set expensive to filter prices using is_expensive
 set ordered to sorted prices
 show sum of prices
 show minimum of prices
 show maximum of prices
 show average of prices
+
+task is_expensive using price as number
+    give back price is more than 20
+end task
 ```
 
 `position` returns `0` when no item matches. Item positions start at `1`, so
 `0` is outside the list and is always missing for this operation. Copies,
-reverse, combine, sort and unique operations make separate bounded lists.
-Text and numeric kinds cannot be mixed. See
+reverse, combine, sort, filter and unique operations make separate bounded
+lists. A filter with no matches returns an empty list. Reading its first or
+last item reports a clear error; its sum is 0, and its minimum, maximum and
+average report empty-list errors. Text and numeric kinds cannot be mixed. See
 [the list-processing candidate](design/data-processing.md).
 
 ## Candidate repeat-while, constants and task composition

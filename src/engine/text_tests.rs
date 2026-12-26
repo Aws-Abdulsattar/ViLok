@@ -417,6 +417,58 @@ fn candidate_first_and_last_letter_support_unicode() {
 }
 
 #[test]
+fn candidate_text_search_counts_unicode_positions_and_nonoverlapping_matches() {
+    assert_eq!(
+        run(
+            "set message to \"banana\"\n\
+show position of \"na\" in message\n\
+show position of \"missing\" in message\n\
+show count \"na\" in message\n\
+show count \"ana\" in message\n\
+show count \"NA\" in message\n\
+set unicode to \"Hi, বাংলা 😊!\"\n\
+show position of \"😊\" in unicode\n\
+show count \"া\" in unicode\n\
+if position of \"😊\" in unicode is 11\n\
+show \"Found emoji\"\n\
+end if\n\
+set empty to \"\"\n\
+show count \"x\" in empty\n\
+set matches to count_nas using message\n\
+show matches\n\
+task count_nas using source as text\n\
+give back count \"na\" in source\n\
+end task",
+            "",
+        ),
+        "3\n0\n2\n1\n0\n11\n2\nFound emoji\n0\n2\n",
+    );
+
+    for expression in ["position of \"\" in message", "count \"\" in message"] {
+        let source = format!(
+            "set message to \"banana\"\ntry\nshow {expression}\notherwise\nshow error message\nend try"
+        );
+        let program = check(&source).unwrap();
+        let mut output = Vec::new();
+        program.run(&mut &b""[..], &mut output).unwrap();
+        assert!(
+            String::from_utf8(output)
+                .unwrap()
+                .contains("Search text must not be empty.")
+        );
+    }
+
+    rejects(
+        "set message to \"banana\"\nset position to position of 1 in message",
+        "The search text must also be text",
+    );
+    rejects(
+        "set message to \"banana\"\nset matches to count 1 in message",
+        "The searched text must also be text",
+    );
+}
+
+#[test]
 fn second_slice_works_in_tasks_and_records() {
     let source = "set tidy to clean using \"  Hello World  \"\nshow tidy\nset card to record\n    initial: letter 1 of \"Maya\"\n    rest: trimmed \" aya \"\nend record\nshow initial of card with rest of card\ntask clean using raw as text\n    set result to trimmed raw\n    replace every \" \" with \"_\" in result\n    give back lowercase of result\nend task";
     assert_eq!(run(source, ""), "hello_world\nM aya\n");

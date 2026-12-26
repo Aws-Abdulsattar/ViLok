@@ -97,6 +97,10 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - Candidate `otherwise if` chains and `repeat until` loops are implemented for
   maintainer review and have native and WASM coverage through the shared
   engine. Their syntax and scope remain unapproved.
+- Candidate type inspection (`type of value`) and static type checks (`is a
+  number`, `is text`, `is a boolean/list/record`) are now implemented and
+  tested, but remain proposals. Their decisions and limitations are in
+  [type-inspection.md](design/type-inspection.md).
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.
 - Whether the file type check should be `if kind of photo is "picture"`.
@@ -149,9 +153,13 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | Loop-control aliases | `stop repeating`, `skip this item` | Candidate aliases for `break` and `continue`; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | List insertion and clearing | `insert 15 at position 2 of numbers`, `clear numbers`, `numbers contains 20` | Candidate list operations; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | First and last text letters | `first letter of message`, `last letter of message` | Candidate Unicode character access; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| Text search | `position of text in message`, `count text in message` | Candidate; positions count Unicode scalar values; matches are non-overlapping; empty search text errors | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Caught error text | `show error message` inside `otherwise` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| User-defined failures | `fail with "message"` | Candidate data failure; `try` may catch it; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Numeric helpers | powers, square roots, percentage, round up/down | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Text repeat/removal/extraction | repeated text, remove, before and after | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Record structural equality | `first is second` for fixed records | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
-| List map/filter | `map list using task`, `filter list using boolean_task` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| List map/filter | `map list using task`, `filter list using boolean_task` (empty results retain element kind) | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| List endpoints | `first item of list`, `last item of list` | Candidate in this work; empty-list reads report an error | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Record copy/fields/clear | `copy of record`, `fields of record`, `clear record` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| Type inspection and checks | `type of value`, `is a number/text/boolean/list/record` | Candidate in this work; not approved; kinds are static | Shared Rust engine; native and WASM | Autonomous roadmap branch |

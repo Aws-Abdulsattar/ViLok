@@ -68,7 +68,10 @@ end for
 - Running out of steps and refused permissions on the first-run screen also can't be caught. They stop the run.
 - A refused risky-step confirmation counts as a failure, so `try` can skip that one file and go on.
 
-Later, if needed: a name holding the reason, such as `show problem` inside `otherwise`. Version 1 doesn't need it.
+The candidate `error message` value exposes the caught reason inside
+`otherwise`. Candidate explicit failures use `fail with "message"`; the
+failure is catchable by `try` and does not catch or bypass resource limits.
+Neither form is approved language behavior.
 
 ## When to retry
 
@@ -134,6 +137,8 @@ end try
 | `number from` text that is not a number | Running out of memory or a failed write |
 | A repeat count that is negative or not whole | List and record size caps, task call depth and task value limits |
 | `round` past the number range | Mistakes found by `check` before the run |
+| An explicit `fail with` data failure (candidate) | A resource-limit failure raised by the host |
+| An empty text search (candidate) | A syntax or type error found by `check` |
 
 The rule behind the right column: a resource limit always stops the run, so
 a script cannot use `try` to keep going past a limit the host set.
@@ -141,6 +146,21 @@ a script cannot use `try` to keep going past a limit the host set.
 In the engine, every run-time failure now carries a flag that says whether
 `try` may skip it. A failure that nobody marked is treated as "stops the run",
 so a new kind of error can never be skipped by accident.
+
+### Candidate explicit failures
+
+```text
+try
+    fail with "This amount is too large."
+otherwise
+    show error message
+end try
+```
+
+`fail with` requires nonblank text. It creates an ordinary catchable data
+failure; without an enclosing `try`, it stops the program with the supplied
+message and source line. It cannot catch or bypass resource limits. This
+syntax and the `error message` expression remain proposals until approved.
 
 ### What the checker does
 
@@ -161,19 +181,13 @@ so a new kind of error can never be skipped by accident.
 | Missing `end try` | `Close this 'try' with 'end try' on its own line.` |
 | Words after `try` | `Write 'try' on its own line, with the steps to try under it.` |
 
-### Choices for Sajid
+### Recorded decisions
 
-1. Keep `try` / `otherwise` / `end try`, or choose other words.
-2. Confirm the caught and never-caught lists above. The open points are a
-   closed answer box (the candidate stops the run) and the 64-byte limit on
-   `number from` text (the candidate treats it as a limit and stops).
-3. Confirm that a caught failure shows nothing by itself. A later step could
-   add a name such as `problem` that holds the reason.
-4. Confirm that `try` becomes a reserved word. Programs that use `try` as a
-   name would need a new name.
-5. After approval: add `try` to the guide, the specification, the start-word
-   hints, the playground highlighter and the editor extension (issue #45 owns
-   the editor highlighting).
+`try` / `otherwise` / `end try` was approved, including its caught and
+never-caught behavior. A caught failure is not printed automatically.
+`error message` and `fail with` are executable proposals, not approved
+language rules. The `try` word is reserved; resource failures remain
+uncatchable.
 
 ### Acceptance checks the candidate passes
 

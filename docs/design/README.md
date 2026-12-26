@@ -17,6 +17,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | [Arithmetic](arithmetic.md) | Approved operations, rounding, money and zero divisors |
 | [Exact decimals](exact-decimals.md) | Experimental decimal module, options, measurements and open choices |
 | [Data model](data-model.md) | Numbers, text, yes/no, lists, records |
+| [Type inspection](type-inspection.md) | Candidate `type of` expressions and static type checks |
 | [Bounded records](bounded-records.md) | Experimental internal record API, fixed and flexible layouts, resource limits |
 | [Program structure](program-structure.md) | Notes, tasks, private names, several files, add-ons |
 | [Error handling](error-handling.md) | Message shape, `try` / `otherwise`, when to retry, and the candidate `try` implementation |
@@ -55,6 +56,6 @@ Every document uses these words. Each has one meaning.
 
 ## Checks done on this package
 
-- Every example of current behavior was run on the 0.2.0 interpreter. Proposed syntax was not run, because it doesn't exist yet.
+- Examples marked as current behavior were run on the 0.2.0 interpreter. Some later proposals now have candidate source implementations and tests; a passing candidate test does not make syntax approved.
 - No proposal changes a decided rule. Where the decided sketch's wording is replaced (`the file`, `is a picture`), the sketch is itself marked "not final wording".
 - Proposed features are never described as working.

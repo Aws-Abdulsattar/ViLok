@@ -132,6 +132,18 @@ fn typo_and_capitalized_commands_get_only_unambiguous_spelling_help() {
 }
 
 #[test]
+fn unknown_task_names_get_one_edit_suggestions() {
+    check_error(
+        b"set result to doubl using 3\n\
+task double using value as number\n\
+give back value * 2\n\
+end task\n",
+        1,
+        "Unknown task 'doubl'. Did you mean 'double'?",
+    );
+}
+
+#[test]
 fn missing_quotes_and_markdown_fences_get_specific_help() {
     check_error(
         b"show Hello there\n",
@@ -167,6 +179,21 @@ fn otherwise_errors_point_to_the_unexpected_word_and_show_a_valid_context() {
         5,
         "Use 'otherwise' only once in an 'if'; close the block with 'end if'.",
     );
+}
+
+#[test]
+fn diagnostics_json_reports_one_line_and_source_excerpt() {
+    let script = ScriptFile::new(b"show \"ok\"\nset total is 1\n");
+    let output = invoke("diagnostics", script.path(), b"");
+    assert!(
+        output.status.success(),
+        "diagnostics command should return JSON"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("\"passed\":false"));
+    assert!(stdout.contains("\"line\":2"));
+    assert!(stdout.contains("set total is 1"));
+    assert!(stdout.contains("Try 'set price to 20'"));
 }
 
 #[test]
