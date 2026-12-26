@@ -323,6 +323,13 @@ impl Fault {
             skippable: true,
         }
     }
+
+    fn in_call(self, kind: &str, name: &str) -> Self {
+        Self {
+            why: format!("{kind} '{name}': {}", self.why),
+            skippable: self.skippable,
+        }
+    }
 }
 
 impl From<String> for Fault {
@@ -1558,10 +1565,7 @@ impl<'a> Run<'a, '_> {
         self.task_frame = caller_task_frame;
         self.values = caller_values;
         self.constants = caller_constants;
-        let value = result.map_err(|fault| Fault {
-            why: format!("Task '{}': {}", task.name, fault.why),
-            skippable: fault.skippable,
-        })?;
+        let value = result.map_err(|fault| fault.in_call("Task", task.name))?;
         if value.kind() != task.return_kind {
             return Err(Fault::from(format!(
                 "Task '{}' returned a value of the wrong kind.",
@@ -1695,7 +1699,7 @@ impl<'a> Run<'a, '_> {
                         .map_err(|_| fail("Not enough memory to map this list.".into()))?;
                     for element in elements {
                         let value = value_from_list_element(element);
-                        let mapped_value = self.call_task(task_name, vec![value])?;
+                        let mapped_value = self.call_task(task_name, vec![value]).map_err(fail)?;
                         let element = list_element(mapped_value).map_err(|why| fail(why.into()))?;
                         mapped.push(element);
                     }
@@ -1729,7 +1733,7 @@ impl<'a> Run<'a, '_> {
                         .map_err(|_| fail("Not enough memory to filter this list.".into()))?;
                     for element in elements {
                         let value = value_from_list_element(element.clone());
-                        let result = self.call_task(task_name, vec![value])?;
+                        let result = self.call_task(task_name, vec![value]).map_err(fail)?;
                         if matches!(result, Value::Boolean(true)) {
                             selected.push(element);
                         }
@@ -1971,7 +1975,7 @@ impl<'a> Run<'a, '_> {
                     self.task_frame = caller_task_frame;
                     self.values = caller_values;
                     self.constants = caller_constants;
-                    result?;
+                    result.map_err(|fault| fault.in_call("Procedure", procedure.name))?;
                 }
                 Action::TaskAssign(name, task_name, arguments) => {
                     let task = self
@@ -2049,10 +2053,7 @@ impl<'a> Run<'a, '_> {
                     self.task_frame = caller_task_frame;
                     self.values = caller_values;
                     self.constants = caller_constants;
-                    let value = result.map_err(|fault| Fault {
-                        why: format!("Task '{}': {}", task.name, fault.why),
-                        skippable: fault.skippable,
-                    })?;
+                    let value = result.map_err(|fault| fault.in_call("Task", task.name))?;
                     if value.kind() != task.return_kind {
                         return Err(fail(
                             format!("Task '{}' returned a value of the wrong kind.", task.name)

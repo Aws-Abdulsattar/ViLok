@@ -1468,6 +1468,7 @@ fn candidate_type_inspection_and_type_checks_run() {
 set name as text to \"Maya\"\n\
 set ready as boolean to yes\n\
 set scores to list of 80, 95\n\
+set decimal_scores to list of 1.25, 2.5\n\
 set flags to list of yes, no\n\
 set profile to record\n\
     active: yes\n\
@@ -1476,10 +1477,11 @@ show type of age\n\
 show type of name\n\
 show type of ready\n\
 show type of scores\n\
+show type of decimal_scores\n\
 show type of flags\n\
 show type of profile\n\
 show type of \"hello\"\n\
-if age is a number and name is text and scores is a list and profile is a record\n\
+if age is a number and name is text and ready is a boolean and scores is a list and profile is a record\n\
     show \"types match\"\n\
 end if\n\
 if ready is a number\n\
@@ -1489,7 +1491,7 @@ otherwise\n\
 end if";
     assert_eq!(
         run(source, ""),
-        "number\ntext\nboolean\nlist of numbers\nlist of booleans\nrecord\ntext\ntypes match\nready is not a number\n"
+        "number\ntext\nboolean\nlist of numbers\nlist of numbers\nlist of booleans\nrecord\ntext\ntypes match\nready is not a number\n"
     );
 }
 
@@ -1928,6 +1930,36 @@ end task",
     assert!(error.contains("Task 'inner':"), "{error}");
     assert!(
         error.contains("Line 7: You cannot divide by zero."),
+        "{error}"
+    );
+
+    let procedure = check(
+        "do outer\n\
+task outer\n\
+do inner\n\
+end task\n\
+task inner\n\
+show 1 / 0\n\
+end task",
+    )
+    .unwrap();
+    let error = procedure.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Procedure 'outer':"), "{error}");
+    assert!(error.contains("Procedure 'inner':"), "{error}");
+
+    let mapped = check(
+        "set numbers to list of 0\n\
+set reciprocals to map numbers using inverse\n\
+task inverse using value as number\n\
+give back 1 / value\n\
+end task",
+    )
+    .unwrap();
+    let error = mapped.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 2:"), "{error}");
+    assert!(error.contains("Task 'inverse':"), "{error}");
+    assert!(
+        error.contains("Line 4: You cannot divide by zero."),
         "{error}"
     );
 }

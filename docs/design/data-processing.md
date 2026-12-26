@@ -78,8 +78,10 @@ end task
 
 Collection parameters are checked and copied into the private task frame.
 Changing or mutating the parameter does not change the caller's list. Recursion
-and calls from one task to another remain disabled. Task collection return
-values are the only collection values returned; scalar task behavior is unchanged.
+and cyclic task calls remain rejected. Acyclic tasks can call other tasks as
+described in [control composition](control-composition.md). Task collection
+return values are the only collection values returned; scalar task behavior is
+unchanged.
 
 ## Optional values candidate
 
