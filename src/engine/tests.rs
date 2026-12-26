@@ -1643,6 +1643,14 @@ fn candidate_list_map_and_filter_tasks_work() {
         "2, 4, 6\n2, 3\n",
     );
 
+    assert_eq!(
+        run(
+            "set numbers to list of 1, 2, 3\nset large to filter numbers using above_three\nshow length of large\ntask above_three using value as number\ngive back value is more than 3\nend task",
+            "",
+        ),
+        "0\n",
+    );
+
     rejects(
         "set names to list of \"Maya\"\nset result to map names using no_task",
         "Unknown task",
@@ -1697,6 +1705,31 @@ fn candidate_list_insert_clear_and_membership_work() {
         "set names to list of \"Maya\"\nif names contains 1\nshow \"Wrong\"\nend if",
         "This list holds text",
     );
+}
+
+#[test]
+fn candidate_first_and_last_list_items_use_one_based_endpoints() {
+    assert_eq!(
+        run(
+            "set names to list of \"Maya\", \"Asha\", \"Noor\"\nshow first item of names\nshow last item of names",
+            "",
+        ),
+        "Maya\nNoor\n",
+    );
+
+    let empty_result = check(
+        "set numbers to list of 1\n\
+set none to filter numbers using above_ten\n\
+show first item of none\n\
+task above_ten using value as number\n\
+give back value is more than 10\n\
+end task",
+    )
+    .unwrap();
+    let error = empty_result
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(error.contains("This list is empty, so it has no first item."));
 }
 
 #[test]

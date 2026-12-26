@@ -139,20 +139,28 @@ The following derived-list forms are executable proposals, not approved syntax:
 
 ```text
 set prices to list of 12.5, 30, 8.25
+set first_price to first item of prices
+set last_price to last item of prices
 set location to position of 30 in prices
 set matches to count 30 in prices
 set selected to items 1 through 2 of prices
+set expensive to filter prices using is_expensive
 set ordered to sorted prices
 show sum of prices
 show minimum of prices
 show maximum of prices
 show average of prices
+
+task is_expensive using price as number
+    give back price is more than 20
+end task
 ```
 
 `position` returns `0` when no item matches. Item positions start at `1`, so
 `0` is outside the list and is always missing for this operation. Copies,
-reverse, combine, sort and unique operations make separate bounded lists.
-Text and numeric kinds cannot be mixed. See
+reverse, combine, sort, filter and unique operations make separate bounded
+lists. A filter with no matches returns an empty list. Reading its first or
+last item reports a clear error. Text and numeric kinds cannot be mixed. See
 [the list-processing candidate](design/data-processing.md).
 
 ## Candidate repeat-while, constants and task composition

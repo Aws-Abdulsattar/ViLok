@@ -989,6 +989,22 @@ fn parse_part<'a>(
             _ => unreachable!("operation was checked"),
         };
         Ok((expression, Kind::Number))
+    } else if matches!(token, "first" | "last") && parts.get(*pos + 1) == Some(&"item") {
+        let first = token == "first";
+        if parts.get(*pos + 2) != Some(&"of") {
+            return Err(format!(
+                "Write '{token} item of basket' to read an item from a list."
+            ));
+        }
+        let Some(&name) = parts.get(*pos + 3) else {
+            return Err("Add the list name after 'of'.".into());
+        };
+        let kind = list_kind(name, names)?;
+        *pos += 4;
+        Ok((
+            Expression::ListEnd(name, first),
+            source_kind_for_element(kind),
+        ))
     } else if token == "item" && parts.get(*pos + 2) == Some(&"of") {
         let Some([_, index, "of", name]) = parts.get(*pos..=*pos + 3) else {
             return Err("Write 'item 1 of basket' to read an item from a list.".into());

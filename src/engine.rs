@@ -101,6 +101,7 @@ enum Expression<'a> {
     List(Vec<Term<'a>>),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
+    ListEnd(&'a str, bool),
     ListCopy(&'a str),
     ListReverse(&'a str),
     ListCombine(&'a str, &'a str),
@@ -480,6 +481,22 @@ impl Expression<'_> {
                 let list = list.borrow();
                 let index = list_index(index.number(values)).map_err(Fault::skippable)?;
                 let index = checked_list_index(index, list.len()).map_err(Fault::skippable)?;
+                let item = list.get(index).map_err(|error| error.to_string())?.clone();
+                Ok(value_from_list_element(item))
+            }
+            Self::ListEnd(name, first) => {
+                let Some(Value::List(list)) = values.get(name) else {
+                    unreachable!("check requires a list here")
+                };
+                let list = list.borrow();
+                if list.is_empty() {
+                    return Err(Fault::skippable(if *first {
+                        "This list is empty, so it has no first item."
+                    } else {
+                        "This list is empty, so it has no last item."
+                    }));
+                }
+                let index = if *first { 0 } else { list.len() - 1 };
                 let item = list.get(index).map_err(|error| error.to_string())?.clone();
                 Ok(value_from_list_element(item))
             }
@@ -1634,9 +1651,6 @@ impl<'a> Run<'a, '_> {
                         if matches!(result, Value::Boolean(true)) {
                             selected.push(element);
                         }
-                    }
-                    if selected.is_empty() {
-                        return Err(fail(Fault::skippable("No items matched the filter.")));
                     }
                     let value = derived_list(selected, &self.list_budget).map_err(fail)?;
                     self.set_value(name, value)
