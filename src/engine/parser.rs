@@ -58,7 +58,7 @@ fn task_name_suggestion<'a>(names: &Names<'a>, word: &str) -> Option<&'a str> {
             suggestion = Some(candidate);
         }
     }
-    suggestion.map(|candidate| *candidate)
+    suggestion.copied()
 }
 const SMART_QUOTES: [char; 2] = ['“', '”'];
 const QUOTE_HELP: &str =
@@ -2734,7 +2734,7 @@ impl<'a> Parser<'a> {
                     }
                     if parts.get(1) == Some(&"using")
                         && let Some(candidate) = parts.first().copied()
-                        && names.tasks.contains_key(candidate) == false
+                        && !names.tasks.contains_key(candidate)
                         && let Some(suggestion) = task_name_suggestion(names, candidate)
                     {
                         return Err(format!(
