@@ -101,6 +101,10 @@ Type `12` to see `Correct!`. Run it again and type `10` to see the hint. Try `ex
 
 Run `vilok check hello.vilok`, then `vilok run hello.vilok`. From source, use `cargo run --` in place of `vilok`.
 
+For editor or agent tooling, `vilok diagnostics hello.vilok` prints one JSON
+diagnostic result with a line number and source excerpt. A valid program prints
+`{"diagnostics":[],"passed":true}`.
+
 This preview supports only the commands above. Names use lowercase English letters with `_` only between letters; the named words (`set`, `to`, `is`, `show`, `ask`, `for`, `text`, `number`, `as`, `if`, `otherwise`, `end`, `repeat`, `times`, `try`, `contains`, `starts`, `ends`, `uppercase`, `lowercase`, `trimmed`, `every`, `split`, `spaces`, `joined`, `letter`, `letters`, `through`, `not`, `more`, `less`, `than`, `at`, `least`, `most`, `and`, `or`, `with`, `note`) are reserved. Text fits on one line without double quotes inside it. A program can nest 32 blocks and 32 brackets and run up to one million steps.
 
 ## Candidate control and membership syntax

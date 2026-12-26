@@ -39,6 +39,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Record copy/fields/clear | `copy of record`, `fields of record`, `clear record` |
 | Boolean text conversion | `text from yes/no value` |
 | Text padding | `padded left/right text to width` |
+| Diagnostics JSON | `vilok diagnostics file.vilok` |
 | Condition candidates | `otherwise if`, `repeat until`, `is between`, `is empty` |
 | Count candidates | `count from ... to ... as place`, stop and skip aliases |
 

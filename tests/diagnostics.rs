@@ -182,6 +182,21 @@ fn otherwise_errors_point_to_the_unexpected_word_and_show_a_valid_context() {
 }
 
 #[test]
+fn diagnostics_json_reports_one_line_and_source_excerpt() {
+    let script = ScriptFile::new(b"show \"ok\"\nset total is 1\n");
+    let output = invoke("diagnostics", script.path(), b"");
+    assert!(
+        output.status.success(),
+        "diagnostics command should return JSON"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("\"passed\":false"));
+    assert!(stdout.contains("\"line\":2"));
+    assert!(stdout.contains("set total is 1"));
+    assert!(stdout.contains("Try 'set price to 20'"));
+}
+
+#[test]
 fn useful_existing_errors_and_curly_quote_behavior_remain() {
     check_error(
         b"show \"unfinished\n",
