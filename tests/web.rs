@@ -128,6 +128,20 @@ fn playground_behaviour_cases_match_browser_contract() {
         "Hello — বাংলা <script>alert(1)</script>"
     );
 
+    let type_check = run(
+        "set ready to boolean from \"yes\"\n\
+show type of ready\n\
+if ready is a boolean\n\
+show \"Ready\"\n\
+end if",
+        "",
+    );
+    assert!(type_check.ok, "{}", type_check.message);
+    assert_eq!(
+        String::from_utf8(type_check.output).unwrap(),
+        "boolean\nReady\n"
+    );
+
     // Smart quotes diagnostic.
     let smart = run("show “hi”", "");
     assert!(!smart.ok);

@@ -165,3 +165,4 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | List endpoints | `first item of list`, `last item of list` | Candidate in this work; empty-list reads report an error | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Record copy/fields/clear | `copy of record`, `fields of record`, `clear record` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Type inspection and checks | `type of value`, `is a number/text/boolean/list/record` | Candidate in this work; not approved; kinds are static | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| Explicit conversions | `number from text`, `text from number/boolean`, candidate `boolean from text` | Candidate; boolean conversion accepts exact lowercase `yes` or `no` | Shared Rust engine; native and WASM | Autonomous roadmap branch |

@@ -1123,6 +1123,35 @@ show printed";
 }
 
 #[test]
+fn candidate_boolean_from_text_accepts_only_exact_yes_or_no() {
+    let source = "set ready to boolean from \"yes\"\n\
+set finished to boolean from \"no\"\n\
+show ready\n\
+show finished\n\
+if ready and not finished\n\
+show \"ready\"\n\
+end if";
+    assert_eq!(run(source, ""), "yes\nno\nready\n");
+
+    rejects("set ready to boolean from 1", "'boolean from' needs text");
+    rejects("show boolean from", "Add text after 'boolean from'");
+    let program = check(
+        "try\n\
+set ready to boolean from \"Yes\"\n\
+otherwise\n\
+show error message\n\
+end try",
+    )
+    .unwrap();
+    let mut output = Vec::new();
+    program.run(&mut &b""[..], &mut output).unwrap();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        "Line 2: Use exactly \"yes\" or \"no\" to convert text to a boolean. Steps completed: 0.\n"
+    );
+}
+
+#[test]
 fn list_literals_length_indexing_and_updates_run_in_source() {
     let source = "set fruits to list of \"apple\", \"banana\", \"mango\"\n\
 show length of fruits\n\
@@ -1789,6 +1818,14 @@ fn candidate_record_fields_copy_clear_and_text_conversion_work() {
     );
     let negative_width = check("show padded left \"Ada\" to -1").unwrap();
     let error = negative_width
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(
+        error.contains("Text padding needs 0 or a positive whole-number width."),
+        "{error}"
+    );
+    let fractional_width = check("show padded left \"Ada\" to 2.5").unwrap();
+    let error = fractional_width
         .run(&mut &b""[..], &mut Vec::new())
         .unwrap_err();
     assert!(

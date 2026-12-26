@@ -124,7 +124,12 @@ Every mix is a check-time error with a hint:
 | `add 5 to names` (a text list) | This list holds text. Put the 5 in quotes or use another list. |
 | `if done is "yes"` | `done` is yes or no. Write `if done is yes` without quotes. |
 
-The one explicit conversion, if needed later: `set age to number from answer`. It fails if the text isn't a number.
+The candidate interpreter currently supports explicit conversions only:
+`number from text` (with surrounding whitespace trimmed), `text from number`,
+`text from yes/no`, and `boolean from text`. The boolean conversion accepts
+exactly lowercase `yes` or `no`, without trimming or case folding; other text
+is a catchable conversion error. These added conversions remain proposals and
+do not enable automatic conversion.
 
 ## Limits and cost
 

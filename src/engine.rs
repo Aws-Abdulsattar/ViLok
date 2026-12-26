@@ -145,6 +145,7 @@ enum Expression<'a> {
     NumberFromText(Box<Expression<'a>>),
     TextFromNumber(Box<Expression<'a>>),
     TextFromBoolean(Box<Expression<'a>>),
+    BooleanFromText(Box<Expression<'a>>),
     TextPad(Box<Expression<'a>>, Box<Expression<'a>>, bool),
     ErrorMessage,
     TextLength(Box<Expression<'a>>),
@@ -914,6 +915,19 @@ impl Expression<'_> {
                     unreachable!("check requires yes or no here")
                 };
                 Ok(Value::Text(if value { "yes" } else { "no" }.into()))
+            }
+            Self::BooleanFromText(expression) => {
+                let Value::Text(text) = expression.evaluate(values, value_limit, list_budget)?
+                else {
+                    unreachable!("check requires text here")
+                };
+                match text.as_ref() {
+                    "yes" => Ok(Value::Boolean(true)),
+                    "no" => Ok(Value::Boolean(false)),
+                    _ => Err(Fault::skippable(
+                        "Use exactly \"yes\" or \"no\" to convert text to a boolean.",
+                    )),
+                }
             }
             Self::TextPad(text, width, left) => {
                 let text = text.text(values, value_limit, list_budget)?;
