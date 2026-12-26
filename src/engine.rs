@@ -2,9 +2,7 @@ mod parser;
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
-use crate::list::{
-    ElementKind, IterationError, List, ListElement, ListItem, ListLimits, RunBudget,
-};
+use crate::list::{ElementKind, IterationError, List, ListElement, ListLimits, RunBudget};
 use crate::record::{FieldSpec, Record, RecordLimits, RecordRunBudget, RecordSchema, RecordValue};
 
 use std::cell::RefCell;
@@ -36,7 +34,11 @@ impl Value {
             Self::Number(_) => Kind::Number,
             Self::Text(_) => Kind::Text,
             Self::Boolean(_) => Kind::Boolean,
-            Self::List(list) => Kind::List(list.borrow().kind().expect("lists are not empty")),
+            Self::List(list) => Kind::List(
+                list.borrow()
+                    .kind()
+                    .expect("language lists retain their type when empty"),
+            ),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -98,7 +100,7 @@ enum Expression<'a> {
     Chain(Sign, Vec<Expression<'a>>),
     Round(Box<Expression<'a>>, u32),
     Boolean(Box<Condition<'a>>),
-    List(Vec<Term<'a>>),
+    List(Vec<Term<'a>>, ElementKind),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
     ListEnd(&'a str, bool),
@@ -380,8 +382,21 @@ fn snapshot_list(values: &Values, name: &str) -> Result<Vec<ListElement>, Fault>
         .map_err(|error| Fault::from(error.to_string()))
 }
 
-fn derived_list(elements: Vec<ListElement>, list_budget: &RunBudget) -> Result<Value, Fault> {
-    let mut list = List::new(ListLimits::default(), list_budget);
+fn list_element_kind(values: &Values<'_>, name: &str) -> ElementKind {
+    let Some(Value::List(list)) = values.get(name) else {
+        unreachable!("checked list expressions use a list here")
+    };
+    list.borrow()
+        .kind()
+        .expect("language lists retain their type when empty")
+}
+
+fn derived_list(
+    elements: Vec<ListElement>,
+    kind: ElementKind,
+    list_budget: &RunBudget,
+) -> Result<Value, Fault> {
+    let mut list = List::new_typed(kind, ListLimits::default(), list_budget);
     for element in elements {
         list.add(element)
             .map_err(|error| Fault::from(error.to_string()))?;
@@ -461,8 +476,8 @@ impl Expression<'_> {
                 }
                 Ok(Value::Number(total))
             }
-            Self::List(items) => {
-                let mut list = List::new(ListLimits::default(), list_budget);
+            Self::List(items, kind) => {
+                let mut list = List::new_typed(*kind, ListLimits::default(), list_budget);
                 for item in items {
                     let element = list_element(item.get(values))?;
                     list.add(element).map_err(|error| error.to_string())?;
@@ -505,37 +520,39 @@ impl Expression<'_> {
             }
             Self::ListCopy(name) => {
                 let elements = snapshot_list(values, name)?;
-                derived_list(elements, list_budget)
+                derived_list(elements, list_element_kind(values, name), list_budget)
             }
             Self::ListReverse(name) => {
                 let mut elements = snapshot_list(values, name)?;
                 elements.reverse();
-                derived_list(elements, list_budget)
+                derived_list(elements, list_element_kind(values, name), list_budget)
             }
             Self::ListCombine(left, right) => {
                 let mut elements = snapshot_list(values, left)?;
                 elements.extend(snapshot_list(values, right)?);
-                derived_list(elements, list_budget)
+                derived_list(elements, list_element_kind(values, left), list_budget)
             }
             Self::ListSort(name) => {
                 let mut elements = snapshot_list(values, name)?;
-                let kind = elements.first().and_then(ListElement::kind);
+                let kind = list_element_kind(values, name);
                 match kind {
-                    Some(ElementKind::Text) => {
+                    ElementKind::Text => {
                         elements.sort_by(|left, right| left.as_text().cmp(&right.as_text()))
                     }
-                    Some(ElementKind::Number) => elements.sort_by_key(numeric_element),
-                    Some(ElementKind::Decimal) => elements.sort_by_key(numeric_element),
-                    Some(ElementKind::Boolean) | None => {
+                    ElementKind::Number | ElementKind::Decimal => {
+                        elements.sort_by_key(numeric_element)
+                    }
+                    ElementKind::Boolean => {
                         return Err(Fault::skippable(
                             "Only text or numeric lists can be sorted.",
                         ));
                     }
                 }
-                derived_list(elements, list_budget)
+                derived_list(elements, kind, list_budget)
             }
             Self::ListUnique(name) => {
                 let elements = snapshot_list(values, name)?;
+                let kind = list_element_kind(values, name);
                 let mut unique = Vec::new();
                 unique
                     .try_reserve_exact(elements.len())
@@ -545,7 +562,7 @@ impl Expression<'_> {
                         unique.push(element);
                     }
                 }
-                derived_list(unique, list_budget)
+                derived_list(unique, kind, list_budget)
             }
             Self::ListRange(name, start, end) => {
                 let elements = snapshot_list(values, name)?;
@@ -559,7 +576,11 @@ impl Expression<'_> {
                 let len = elements.len();
                 let start = checked_list_index(start, len).map_err(Fault::skippable)?;
                 let end = checked_list_index(end, len).map_err(Fault::skippable)?;
-                derived_list(elements[start..=end].to_vec(), list_budget)
+                derived_list(
+                    elements[start..=end].to_vec(),
+                    list_element_kind(values, name),
+                    list_budget,
+                )
             }
             Self::ListPosition(value, name) => {
                 let wanted = value.evaluate(values, value_limit, list_budget)?;
@@ -698,7 +719,7 @@ impl Expression<'_> {
                     .iter()
                     .map(|field| ListElement::text_rc(Rc::from(field.name())))
                     .collect::<Vec<_>>();
-                derived_list(elements, list_budget)
+                derived_list(elements, ElementKind::Text, list_budget)
             }
             Self::Absolute(expression) => {
                 let Value::Number(number) =
@@ -1141,7 +1162,7 @@ fn split_text(
             "Split at something with at least one character, like \",\".",
         ));
     }
-    let mut list = List::new(ListLimits::default(), list_budget);
+    let mut list = List::new_typed(ElementKind::Text, ListLimits::default(), list_budget);
     let mut add = |piece: &str| -> Result<(), Fault> {
         let element = ListElement::text(piece).map_err(|error| error.to_string())?;
         list.add(element).map_err(|error| error.to_string())?;
@@ -1656,7 +1677,12 @@ impl<'a> Run<'a, '_> {
                         let element = list_element(mapped_value).map_err(|why| fail(why.into()))?;
                         mapped.push(element);
                     }
-                    let value = derived_list(mapped, &self.list_budget).map_err(fail)?;
+                    let value = derived_list(
+                        mapped,
+                        list_element_kind(&self.values, list_name),
+                        &self.list_budget,
+                    )
+                    .map_err(fail)?;
                     self.set_value(name, value)
                         .map_err(|why| fail(why.into()))?;
                 }
@@ -1686,7 +1712,12 @@ impl<'a> Run<'a, '_> {
                             selected.push(element);
                         }
                     }
-                    let value = derived_list(selected, &self.list_budget).map_err(fail)?;
+                    let value = derived_list(
+                        selected,
+                        list_element_kind(&self.values, list_name),
+                        &self.list_budget,
+                    )
+                    .map_err(fail)?;
                     self.set_value(name, value)
                         .map_err(|why| fail(why.into()))?;
                 }

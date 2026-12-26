@@ -1651,9 +1651,79 @@ fn candidate_list_map_and_filter_tasks_work() {
         "0\n",
     );
 
+    assert_eq!(
+        run(
+            "set numbers to list of 1, 2\n\
+set empty to filter numbers using above_ten\n\
+set copied to copy of empty\n\
+set reversed to reverse empty\n\
+set combined to combine empty with copied\n\
+set ordered to sorted empty\n\
+set mapped to map empty using double\n\
+set returned to copy_values using empty\n\
+set count to count_values using empty\n\
+show count\n\
+show sum of empty\n\
+show position of 1 in empty\n\
+show count 1 in empty\n\
+if empty contains 1\n\
+show \"Unexpected match\"\n\
+otherwise\n\
+show \"No match\"\n\
+end if\n\
+show empty joined by \",\"\n\
+show length of empty\n\
+show length of copied\n\
+show length of reversed\n\
+show length of combined\n\
+show length of ordered\n\
+show length of mapped\n\
+show length of returned\n\
+clear copied\n\
+show length of copied\n\
+add 5 to copied\n\
+show copied\n\
+task above_ten using value as number\n\
+give back value is more than 10\n\
+end task\n\
+task double using value as number\n\
+give back value * 2\n\
+end task\n\
+task count_values using values as list of number\n\
+give back length of values\n\
+end task\n\
+task copy_values using values as list of number\n\
+give back copy of values\n\
+end task",
+            "",
+        ),
+        "0\n0\n0\n0\nNo match\n\n0\n0\n0\n0\n0\n0\n0\n0\n5\n",
+    );
+
+    for expression in ["minimum of empty", "maximum of empty", "average of empty"] {
+        let source = format!(
+            "set numbers to list of 1\n\
+set empty to filter numbers using above_ten\n\
+try\nshow {expression}\notherwise\nshow error message\nend try\n\
+task above_ten using value as number\ngive back value is more than 10\nend task"
+        );
+        assert!(
+            run(&source, "").contains("This list is empty,"),
+            "{expression}"
+        );
+    }
+
     rejects(
         "set names to list of \"Maya\"\nset result to map names using no_task",
         "Unknown task",
+    );
+    rejects(
+        "set numbers to list of 1\n\
+set doubled to map numbers using doubl\n\
+task double using value as number\n\
+give back value * 2\n\
+end task",
+        "Unknown task 'doubl'. Did you mean 'double'?",
     );
 }
 
@@ -1823,4 +1893,62 @@ end task";
     // separate procedure keyword. This test checks private frames after the
     // no-return form is recognized.
     assert_eq!(run(source, ""), "0\n");
+}
+
+#[test]
+fn procedures_cannot_be_used_as_value_returning_tasks() {
+    rejects(
+        "set answer to announce using 1\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Task 'announce' does not return a value. Use 'do announce' to run it.",
+    );
+
+    rejects(
+        "set numbers to list of 1\n\
+set mapped to map numbers using announce\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Task 'announce' does not return a value, so it cannot map this list.",
+    );
+    rejects(
+        "do announc using 1\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Unknown task procedure 'announc'. Did you mean 'announce'?",
+    );
+    rejects(
+        "do announce\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Run task procedure 'announce' with 'do announce using' and its inputs.",
+    );
+    rejects(
+        "do announce using 1, 2\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Task 'announce' needs 1 input, but this call supplies 2 inputs.",
+    );
+    rejects(
+        "do announce using \"text\"\n\
+task announce using value as number\n\
+show value\n\
+end task",
+        "Input 'value' for task 'announce' must be numbers, not text.",
+    );
+
+    assert_eq!(
+        run(
+            "set answer to outer using 3\nshow answer\n\
+task outer using value as number\ndo announce using value\ngive back value\nend task\n\
+task announce using value as number\nshow value\nend task",
+            "",
+        ),
+        "3\n3\n",
+    );
 }

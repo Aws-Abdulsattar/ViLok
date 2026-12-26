@@ -50,7 +50,7 @@ fn task_name_suggestion<'a>(names: &Names<'a>, word: &str) -> Option<&'a str> {
         return None;
     }
     let mut suggestion = None;
-    for candidate in names.tasks.keys().chain(names.procedure_names.iter()) {
+    for candidate in &names.task_names {
         if one_edit_or_swap(word.as_bytes(), candidate.as_bytes()) {
             if suggestion.is_some() {
                 return None;
@@ -1433,7 +1433,8 @@ fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, K
         if items.is_empty() || expect_item {
             return Err("Add at least one item after 'list of'.".into());
         }
-        return Ok((Expression::List(items), Kind::List(item_kind.unwrap())));
+        let item_kind = item_kind.unwrap();
+        return Ok((Expression::List(items, item_kind), Kind::List(item_kind)));
     }
     if has_boolean_syntax(parts)? {
         return Ok((
@@ -1481,6 +1482,7 @@ struct ParsedTaskCall<'a> {
 fn task_call<'a>(
     parts: &[&'a str],
     names: &Names<'a>,
+    allow_procedure: bool,
 ) -> Result<Option<ParsedTaskCall<'a>>, String> {
     let Some(&task_name) = parts.first() else {
         return Ok(None);
@@ -1488,6 +1490,11 @@ fn task_call<'a>(
     let Some(signature) = names.tasks.get(task_name) else {
         return Ok(None);
     };
+    if names.procedure_names.contains(task_name) && !allow_procedure {
+        return Err(format!(
+            "Task '{task_name}' does not return a value. Use 'do {task_name}' to run it."
+        ));
+    }
     if parts.len() == 1 && signature.parameters.is_empty() {
         return Ok(Some(ParsedTaskCall {
             name: task_name,
@@ -1496,9 +1503,13 @@ fn task_call<'a>(
         }));
     }
     if parts.get(1) != Some(&"using") {
-        return Err(format!(
-            "Call task '{task_name}' with 'using' and its inputs, like 'set result to {task_name} using value'."
-        ));
+        return Err(if allow_procedure {
+            format!("Run task procedure '{task_name}' with 'do {task_name} using' and its inputs.")
+        } else {
+            format!(
+                "Call task '{task_name}' with 'using' and its inputs, like 'set result to {task_name} using value'."
+            )
+        });
     }
     let mut argument_parts = Vec::new();
     let mut start = 2;
@@ -2463,33 +2474,24 @@ impl<'a> Parser<'a> {
                         }
                         return Err(format!("Unknown task procedure '{name}'."));
                     }
-                    Action::ProcedureCall(name, Vec::new())
+                    let Some(call) = task_call(&tokens[1..], names, true)? else {
+                        return Err(format!("Task procedure '{name}' has no checked signature."));
+                    };
+                    Action::ProcedureCall(name, call.arguments)
                 }
-                ["do", name, "using", parts @ ..] => {
+                ["do", name, "using", ..] => {
                     if !names.procedure_names.contains(name) {
+                        if let Some(suggestion) = task_name_suggestion(names, name) {
+                            return Err(format!(
+                                "Unknown task procedure '{name}'. Did you mean '{suggestion}'?"
+                            ));
+                        }
                         return Err(format!("Unknown task procedure '{name}'."));
                     }
-                    let mut arguments = Vec::new();
-                    let mut start = 0;
-                    let mut depth = 0usize;
-                    for index in 0..=parts.len() {
-                        if index < parts.len() {
-                            match parts[index] {
-                                "(" => depth += 1,
-                                ")" => depth = depth.saturating_sub(1),
-                                "," if depth == 0 => {
-                                    let (argument, _) = expression(&parts[start..index], names)?;
-                                    arguments.push(argument);
-                                    start = index + 1;
-                                }
-                                _ => {}
-                            }
-                        } else if start <= index && start < parts.len() {
-                            let (argument, _) = expression(&parts[start..], names)?;
-                            arguments.push(argument);
-                        }
-                    }
-                    Action::ProcedureCall(name, arguments)
+                    let Some(call) = task_call(&tokens[1..], names, true)? else {
+                        return Err(format!("Task procedure '{name}' has no checked signature."));
+                    };
+                    Action::ProcedureCall(name, call.arguments)
                 }
                 ["keep", name, "to", parts @ ..] => {
                     if parts.is_empty() {
@@ -2623,7 +2625,7 @@ impl<'a> Parser<'a> {
                             return Err("Choose 'text', 'number' or 'boolean' after 'as'.".into());
                         }
                     };
-                    let Some(call) = task_call(parts, names)? else {
+                    let Some(call) = task_call(parts, names, false)? else {
                         return Err("Call this task with 'using' and its inputs.".into());
                     };
                     if expected != call.return_kind {
@@ -2704,7 +2706,17 @@ impl<'a> Parser<'a> {
                     self.reject_constant(names, name)?;
                     let source_kind = list_kind(list_name, names)?;
                     let source_kind = source_kind_for_element(source_kind);
+                    if names.procedure_names.contains(task_name) {
+                        return Err(format!(
+                            "Task '{task_name}' does not return a value, so it cannot map this list."
+                        ));
+                    }
                     let Some(task) = names.tasks.get(task_name) else {
+                        if let Some(suggestion) = task_name_suggestion(names, task_name) {
+                            return Err(format!(
+                                "Unknown task '{task_name}'. Did you mean '{suggestion}'?"
+                            ));
+                        }
                         return Err(format!("Unknown task '{task_name}'."));
                     };
                     if task.parameters.len() != 1 {
@@ -2740,7 +2752,17 @@ impl<'a> Parser<'a> {
                     self.reject_constant(names, name)?;
                     let source_kind = list_kind(list_name, names)?;
                     let source_kind = source_kind_for_element(source_kind);
+                    if names.procedure_names.contains(task_name) {
+                        return Err(format!(
+                            "Task '{task_name}' does not return a value, so it cannot filter this list."
+                        ));
+                    }
                     let Some(task) = names.tasks.get(task_name) else {
+                        if let Some(suggestion) = task_name_suggestion(names, task_name) {
+                            return Err(format!(
+                                "Unknown task '{task_name}'. Did you mean '{suggestion}'?"
+                            ));
+                        }
                         return Err(format!("Unknown task '{task_name}'."));
                     };
                     if task.parameters.len() != 1 {
@@ -2777,7 +2799,7 @@ impl<'a> Parser<'a> {
                         .is_some_and(|task_name| names.task_names.contains(task_name)) =>
                 {
                     self.reject_constant(names, name)?;
-                    let Some(call) = task_call(parts, names)? else {
+                    let Some(call) = task_call(parts, names, false)? else {
                         return Err("Call this task with 'using' and its inputs.".into());
                     };
                     define(names, name, call.return_kind)?;
@@ -2818,7 +2840,7 @@ impl<'a> Parser<'a> {
                     if matches!(kind, Kind::List(_))
                         && !matches!(
                             value,
-                            Expression::List(_)
+                            Expression::List(..)
                                 | Expression::Split(..)
                                 | Expression::ListCopy(_)
                                 | Expression::ListReverse(_)
@@ -3578,6 +3600,7 @@ fn task_definition<'a>(
     name: &'a str,
     parameters: Vec<TaskParameter<'a>>,
     task_names: &HashSet<&'a str>,
+    procedure_names: &HashSet<&'a str>,
     signatures: &HashMap<&'a str, TaskSignature<'a>>,
 ) -> Result<TaskDefinition<'a>, (usize, String)> {
     let last_return = raw
@@ -3597,6 +3620,7 @@ fn task_definition<'a>(
     }
     let mut names = Names::new();
     names.task_names.clone_from(task_names);
+    names.procedure_names.clone_from(procedure_names);
     names.tasks.clone_from(signatures);
     for parameter in &parameters {
         names.insert(parameter.name, parameter.kind);
@@ -3670,6 +3694,15 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
             ));
         }
     }
+    let procedure_names: HashSet<_> = raw_tasks
+        .iter()
+        .filter(|raw| {
+            raw.body
+                .last()
+                .is_none_or(|(_, tokens)| tokens.len() < 3 || tokens[..2] != ["give", "back"])
+        })
+        .map(|raw| raw.header[1])
+        .collect();
     let mut call_graph: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
     for task in &raw_tasks {
         let task_name = task.header[1];
@@ -3763,8 +3796,15 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
             .find(|(candidate, _)| *candidate == name)
             .map(|(_, parameters)| parameters.clone())
             .expect("task header exists");
-        let task = task_definition(raw, name, parameters, &task_names, &signatures)
-            .map_err(|(line, why)| error(line, why))?;
+        let task = task_definition(
+            raw,
+            name,
+            parameters,
+            &task_names,
+            &procedure_names,
+            &signatures,
+        )
+        .map_err(|(line, why)| error(line, why))?;
         signatures.insert(
             name,
             TaskSignature {
@@ -3775,7 +3815,6 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
         tasks.push(task);
     }
     let mut procedures = Vec::new();
-    let mut procedure_names = HashSet::new();
     for raw in &raw_tasks {
         if raw
             .body
@@ -3783,7 +3822,6 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
             .is_none_or(|(_, tokens)| tokens.len() < 3 || tokens[..2] != ["give", "back"])
         {
             let name = raw.header[1];
-            procedure_names.insert(name);
             let (_, parameters) =
                 task_header(raw, &task_names).map_err(|(line, why)| error(line, why))?;
             let mut names = Names::new();

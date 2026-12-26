@@ -167,7 +167,8 @@ end task
 `0` is outside the list and is always missing for this operation. Copies,
 reverse, combine, sort, filter and unique operations make separate bounded
 lists. A filter with no matches returns an empty list. Reading its first or
-last item reports a clear error. Text and numeric kinds cannot be mixed. See
+last item reports a clear error; its sum is 0, and its minimum, maximum and
+average report empty-list errors. Text and numeric kinds cannot be mixed. See
 [the list-processing candidate](design/data-processing.md).
 
 ## Candidate repeat-while, constants and task composition

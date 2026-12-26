@@ -602,6 +602,7 @@ pub struct List<T: ListItem> {
     elements: Vec<T>,
     text_bytes: usize,
     kind: Option<ElementKind>,
+    fixed_kind: bool,
     limits: ListLimits,
     budget: RunBudget,
 }
@@ -616,6 +617,20 @@ impl<T: ListItem> List<T> {
             elements: Vec::new(),
             text_bytes: 0,
             kind: None,
+            fixed_kind: false,
+            limits,
+            budget: budget.clone(),
+        }
+    }
+
+    /// Creates an empty list with a fixed item kind and shared run budget.
+    #[must_use]
+    pub(crate) fn new_typed(kind: ElementKind, limits: ListLimits, budget: &RunBudget) -> Self {
+        Self {
+            elements: Vec::new(),
+            text_bytes: 0,
+            kind: Some(kind),
+            fixed_kind: true,
             limits,
             budget: budget.clone(),
         }
@@ -639,7 +654,7 @@ impl<T: ListItem> List<T> {
         &self.budget
     }
 
-    /// The kind of item this list holds, once it holds one.
+    /// The kind of item this list holds, including when a typed list is empty.
     #[must_use]
     pub const fn kind(&self) -> Option<ElementKind> {
         self.kind
@@ -803,7 +818,9 @@ impl<T: ListItem> List<T> {
         let (count, bytes) = (self.elements.len(), self.text_bytes);
         self.elements.clear();
         self.text_bytes = 0;
-        self.kind = None;
+        if !self.fixed_kind {
+            self.kind = None;
+        }
         self.budget.give_back(count, bytes);
     }
 
