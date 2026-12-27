@@ -2,6 +2,8 @@
 
 **Future proposal. None of this works today.** Version 1 scope (**decided**) is very simple windows with text, input boxes and buttons.
 
+[Headless prototype](headless-window-prototype.md): greeting and calculator behavior can be tested with synthetic events. This does not enable desktop syntax.
+
 ## The idea in one paragraph
 
 A `window` block lists what's on screen, top to bottom, using words beginners already know: `show` puts text on the window and `ask` puts a box there. `button` adds a button. A `when` block says what happens when a button is pressed. Names hold the state, and the window always shows their current values. There are no callbacks or event loops to learn: "when this is pressed, do these steps."
