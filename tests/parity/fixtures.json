@@ -1,0 +1,114 @@
+﻿[
+  {
+    "name": "exact_decimal_basic",
+    "mode": "run",
+    "source": "set price to 19.99\nset quantity to 3\nset total to price * quantity\nshow total",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["59.97"]
+  },
+  {
+    "name": "exact_decimal_rounding",
+    "mode": "run",
+    "source": "set total to 10 / 3\nset rounded to round total to 2 places\nshow rounded",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["3.33"]
+  },
+  {
+    "name": "unicode_literal_output",
+    "mode": "run",
+    "source": "show \"Omega Ω hello\"",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["Omega Ω hello"]
+  },
+  {
+    "name": "unicode_escaped_html",
+    "mode": "run",
+    "source": "show \"<script>alert(1)</script>\"",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["<script>alert(1)</script>"]
+  },
+  {
+    "name": "bounded_list_ops",
+    "mode": "run",
+    "source": "set nums to list of 10, 20, 30\nadd 40 to nums\nreplace item 2 of nums with 25\nshow length of nums\nshow item 2 of nums",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["4", "25"]
+  },
+  {
+    "name": "bounded_loop_continue_break",
+    "mode": "run",
+    "source": "set total to 0\nrepeat each i from 1 to 5\n    if i is 2\n        continue\n    end if\n    if i is 5\n        break\n    end if\n    set total to total + i\nend repeat\nshow total",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["8"]
+  },
+  {
+    "name": "nested_conditionals",
+    "mode": "run",
+    "source": "set score to 85\nif score >= 50\n    if score >= 80\n        show \"grade A\"\n    otherwise\n        show \"grade B\"\n    end if\notherwise\n    show \"retry\"\nend if",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["grade A"]
+  },
+  {
+    "name": "record_create_update",
+    "mode": "run",
+    "source": "set item to record\n    name: \"Pen\"\n    qty: 4\n    price: 1.50\nend record\nset qty of item to 6\nshow (qty of item) * (price of item)",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["9"]
+  },
+  {
+    "name": "try_recovery_out_of_bounds",
+    "mode": "run",
+    "source": "set items to list of \"a\", \"b\"\ntry\n    show item 5 of items\notherwise\n    show \"recovered\"\nend try",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["recovered"]
+  },
+  {
+    "name": "stdin_interactive_answer",
+    "mode": "run",
+    "source": "ask for a number as n\nshow n + 7",
+    "stdin": "8",
+    "expected_ok": true,
+    "expected_contains": ["15"]
+  },
+  {
+    "name": "check_only_valid_program",
+    "mode": "check",
+    "source": "show \"should not execute\"",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["Check passed. No steps ran."]
+  },
+  {
+    "name": "check_only_ignores_stdin",
+    "mode": "check",
+    "source": "ask for a number as n\nshow n",
+    "stdin": "not-used-in-check",
+    "expected_ok": true,
+    "expected_contains": ["Check passed. No steps ran."]
+  },
+  {
+    "name": "invalid_undefined_variable",
+    "mode": "check",
+    "source": "show missing_name",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": []
+  },
+  {
+    "name": "invalid_syntax_unclosed_if",
+    "mode": "check",
+    "source": "if 1 is 1\nshow \"unclosed\"",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": []
+  }
+]
