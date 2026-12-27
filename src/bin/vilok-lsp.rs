@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+﻿use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
@@ -122,6 +122,7 @@ fn check_document_diagnostics(text: &str, budgets: &Budgets) -> String {
 
 // --- Minimal JSON parser for LSP messages (stdlib-only, no unsafe) ---
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 enum Json {
     Null,
@@ -537,13 +538,13 @@ mod tests {
 
     #[test]
     fn utf16_positions_handle_emoji_and_unicode() {
-        let line = "show \"Ω😀 hi\"";
+        let line = "show \"Î©ðŸ˜€ hi\"";
         assert_eq!(byte_col_to_utf16(line, 0), 0);
         // "show \"" is 6 bytes and 6 UTF-16 units
         assert_eq!(byte_col_to_utf16(line, 6), 6);
-        // Ω is 2 UTF-8 bytes, 1 UTF-16 unit
+        // Î© is 2 UTF-8 bytes, 1 UTF-16 unit
         assert_eq!(byte_col_to_utf16(line, 8), 7);
-        // 😀 is 4 UTF-8 bytes, 2 UTF-16 units (surrogate pair)
+        // ðŸ˜€ is 4 UTF-8 bytes, 2 UTF-16 units (surrogate pair)
         assert_eq!(byte_col_to_utf16(line, 12), 9);
     }
 
