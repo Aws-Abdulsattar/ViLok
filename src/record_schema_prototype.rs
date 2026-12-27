@@ -1,4 +1,4 @@
-﻿//! Isolated, safe-Rust fixed record schema checker prototype (#83).
+//! Isolated, safe-Rust fixed record schema checker prototype (#83).
 //! Zero external dependencies, zero unsafe, no I/O, no new public syntax.
 
 pub const MAX_SCHEMA_FIELDS: usize = 16;
@@ -189,41 +189,51 @@ mod tests {
 
     #[test]
     fn rejects_duplicates_missing_unknown_and_type_mismatches() {
-        assert!(RecordSchema::new(
-            "Bad",
-            vec![("a", ScalarKind::Text), ("a", ScalarKind::Number)]
-        )
-        .is_err());
+        assert!(
+            RecordSchema::new(
+                "Bad",
+                vec![("a", ScalarKind::Text), ("a", ScalarKind::Number)]
+            )
+            .is_err()
+        );
         let schema = contact_schema();
-        assert!(schema
-            .construct(vec![
-                ("name", FieldValue::Text("A".into())),
-                ("phone", FieldValue::Text("1".into()))
-            ])
-            .is_err());
-        assert!(schema
-            .construct(vec![
-                ("name", FieldValue::Text("A".into())),
-                ("phone", FieldValue::Text("1".into())),
-                ("age", FieldValue::Number(1)),
-                ("extra", FieldValue::Flag(true))
-            ])
-            .is_err());
-        assert!(schema
-            .construct(vec![
-                ("name", FieldValue::Text("A".into())),
-                ("phone", FieldValue::Text("1".into())),
-                ("age", FieldValue::Text("24".into()))
-            ])
-            .is_err());
-        assert!(schema
-            .construct(vec![
-                ("name", FieldValue::Text("A".into())),
-                ("name", FieldValue::Text("B".into())),
-                ("phone", FieldValue::Text("1".into())),
-                ("age", FieldValue::Number(1))
-            ])
-            .is_err());
+        assert!(
+            schema
+                .construct(vec![
+                    ("name", FieldValue::Text("A".into())),
+                    ("phone", FieldValue::Text("1".into()))
+                ])
+                .is_err()
+        );
+        assert!(
+            schema
+                .construct(vec![
+                    ("name", FieldValue::Text("A".into())),
+                    ("phone", FieldValue::Text("1".into())),
+                    ("age", FieldValue::Number(1)),
+                    ("extra", FieldValue::Flag(true))
+                ])
+                .is_err()
+        );
+        assert!(
+            schema
+                .construct(vec![
+                    ("name", FieldValue::Text("A".into())),
+                    ("phone", FieldValue::Text("1".into())),
+                    ("age", FieldValue::Text("24".into()))
+                ])
+                .is_err()
+        );
+        assert!(
+            schema
+                .construct(vec![
+                    ("name", FieldValue::Text("A".into())),
+                    ("name", FieldValue::Text("B".into())),
+                    ("phone", FieldValue::Text("1".into())),
+                    ("age", FieldValue::Number(1))
+                ])
+                .is_err()
+        );
     }
 
     #[test]
@@ -237,23 +247,31 @@ mod tests {
             ])
             .unwrap();
         let before = rec.clone();
-        assert!(schema
-            .update(&mut rec, "age", FieldValue::Text("oops".into()))
-            .is_err());
-        assert!(schema
-            .update(&mut rec, "missing", FieldValue::Number(1))
-            .is_err());
-        assert!(schema
-            .update(
-                &mut rec,
-                "name",
-                FieldValue::Text("x".repeat(MAX_TEXT_LEN + 1))
-            )
-            .is_err());
+        assert!(
+            schema
+                .update(&mut rec, "age", FieldValue::Text("oops".into()))
+                .is_err()
+        );
+        assert!(
+            schema
+                .update(&mut rec, "missing", FieldValue::Number(1))
+                .is_err()
+        );
+        assert!(
+            schema
+                .update(
+                    &mut rec,
+                    "name",
+                    FieldValue::Text("x".repeat(MAX_TEXT_LEN + 1))
+                )
+                .is_err()
+        );
         assert_eq!(rec, before);
-        assert!(schema
-            .update(&mut rec, "age", FieldValue::Number(25))
-            .is_ok());
+        assert!(
+            schema
+                .update(&mut rec, "age", FieldValue::Number(25))
+                .is_ok()
+        );
         assert_eq!(rec.fields[2].1, FieldValue::Number(25));
     }
 }
