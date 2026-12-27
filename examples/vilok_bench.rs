@@ -1,4 +1,4 @@
-﻿use std::env;
+use std::env;
 use std::io::Cursor;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -22,10 +22,7 @@ struct Stats {
 
 fn compute_stats(mut durations: Vec<Duration>) -> Stats {
     durations.sort();
-    let samples_ms: Vec<f64> = durations
-        .iter()
-        .map(|d| d.as_secs_f64() * 1000.0)
-        .collect();
+    let samples_ms: Vec<f64> = durations.iter().map(|d| d.as_secs_f64() * 1000.0).collect();
     let n = samples_ms.len();
     let median_ms = if n % 2 == 1 {
         samples_ms[n / 2]
@@ -47,12 +44,7 @@ fn command_output(program: &str, args: &[&str]) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-fn bench_phase<F>(
-    warmup: usize,
-    samples: usize,
-    expected: &str,
-    mut op: F,
-) -> Result<Stats, String>
+fn bench_phase<F>(warmup: usize, samples: usize, expected: &str, mut op: F) -> Result<Stats, String>
 where
     F: FnMut() -> Result<String, String>,
 {
@@ -175,7 +167,9 @@ fn main() {
         println!("  \"samples\": {samples},");
         println!("  \"results\": [");
     } else {
-        println!("commit={commit} rustc=\"{rustc_version}\" os_arch={os_arch} profile={profile} warmup={warmup} samples={samples}");
+        println!(
+            "commit={commit} rustc=\"{rustc_version}\" os_arch={os_arch} profile={profile} warmup={warmup} samples={samples}"
+        );
         println!(
             "{:<18} {:<12} {:<6} {:<6} {:>12} {:>12} {:>12} {:>12}",
             "workload",
