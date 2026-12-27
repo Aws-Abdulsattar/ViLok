@@ -84,6 +84,7 @@ try {
     # Explicit allowlist prevents accidental inclusion of caches, Git metadata, or private files.
     $AllowList = @(
         @{ Source = $ExeSource; Dest = "vilok.exe" },
+        @{ Source = (Join-Path $RepoRoot "LICENSE"); Dest = "LICENSE" },
         @{ Source = (Join-Path $RepoRoot "Try-ViLok.cmd"); Dest = "Try-ViLok.cmd" },
         @{ Source = (Join-Path $RepoRoot "packaging\START-HERE.txt"); Dest = "START-HERE.txt" },
         @{ Source = (Join-Path $RepoRoot "examples\price.vilok"); Dest = "examples\price.vilok" },
@@ -152,6 +153,16 @@ try {
             }
 
             $ExtractedRoot = Join-Path $VerifyRoot "ViLok"
+            $ExtractedLicense = Join-Path $ExtractedRoot "LICENSE"
+            if (-not (Test-Path -LiteralPath $ExtractedLicense -PathType Leaf)) {
+                throw "Extracted LICENSE missing at $ExtractedLicense"
+            }
+            $SourceLicense = Join-Path $RepoRoot "LICENSE"
+            if ((Get-FileHash -LiteralPath $SourceLicense -Algorithm SHA256).Hash -ne
+                (Get-FileHash -LiteralPath $ExtractedLicense -Algorithm SHA256).Hash) {
+                throw "Extracted LICENSE does not match the repository LICENSE"
+            }
+            Write-Host "Extracted LICENSE matches repository LICENSE (SHA-256)."
             $Exe = Join-Path $ExtractedRoot "vilok.exe"
             if (-not (Test-Path -LiteralPath $Exe)) {
                 throw "Extracted executable missing at $Exe"

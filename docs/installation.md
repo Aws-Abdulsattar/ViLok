@@ -32,7 +32,7 @@ Requires [Git](https://git-scm.com/) and [Rust](https://rustup.rs/):
 powershell -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -Verify
 ```
 
-This builds `target\release\vilok.exe` with `cargo build --release --locked`, stages the allowlisted `ViLok\` layout, creates `dist\vilok-0.2.0-windows-x64.zip` and `.sha256`, and verifies the extracted package inside an isolated temporary directory containing spaces.
+This builds `target\release\vilok.exe` with `cargo build --release --locked`, stages the allowlisted `ViLok\` layout, creates `dist\vilok-0.2.0-windows-x64.zip` and `.sha256`, and verifies the archive checksum, extracted LICENSE against the repository LICENSE (SHA-256), and extracted executable and examples inside an isolated temporary directory containing spaces.
 
 ---
 
@@ -68,7 +68,7 @@ Build from source or create a `.tar.gz` archive (preserves `chmod 755` executabl
 ```sh
 git clone https://github.com/sazid63/ViLok.git
 cd ViLok
-./scripts/package-unix.sh
+bash ./scripts/package-unix.sh --verify
 # Or for cross-compilation with the target toolchain installed:
 ./scripts/package-unix.sh --target aarch64-unknown-linux-gnu
 ```
@@ -90,15 +90,15 @@ Requires Xcode Command Line Tools and Rust:
 ```sh
 git clone https://github.com/sazid63/ViLok.git
 cd ViLok
-./scripts/package-unix.sh
+bash ./scripts/package-unix.sh --verify
 # Or specify target:
 ./scripts/package-unix.sh --target aarch64-apple-darwin
 ./scripts/package-unix.sh --target x86_64-apple-darwin
 ```
 
-Verify checksum with `shasum -a 256 -c dist/vilok-0.2.0-macos-*.tar.gz.sha256`, extract with `tar -xzf`, and run `./ViLok/vilok demo`.
+The native `--verify` option checks the archive checksum from its directory, extracts to a temporary directory, compares the included LICENSE byte-for-byte, and runs the extracted binary with `--help` and bundled example checks. Only verify a target binary on a compatible host.
 
-*(Note: GitHub Actions runs `cargo fmt --check`, `cargo clippy`, `cargo test --locked`, and `cargo build --release --locked` on `ubuntu-latest`, `macos-latest`, and `windows-latest`, though `scripts/package-unix.sh` is not yet wired into CI.)*
+*(Note: GitHub Actions runs `cargo fmt --check`, `cargo clippy`, `cargo test --locked`, and `cargo build --release --locked` on `ubuntu-latest`, `macos-latest`, and `windows-latest`, including native portable archive verification on each runner.)*
 
 ---
 

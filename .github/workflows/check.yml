@@ -22,6 +22,14 @@ jobs:
       - run: cargo clippy --manifest-path proofs/read-only-capability/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path proofs/read-only-capability/Cargo.toml --locked
       - run: cargo build --locked --release
+      - name: Verify Windows portable archive
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\scripts\package-windows.ps1 -SkipBuild -Verify
+      - name: Verify Unix portable archive
+        if: runner.os != 'Windows'
+        shell: bash
+        run: bash ./scripts/package-unix.sh --skip-build --verify
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo fmt --manifest-path web-ui/Cargo.toml --check
       - run: cargo clippy --manifest-path web-ui/Cargo.toml --target wasm32-unknown-unknown --locked -- -D warnings

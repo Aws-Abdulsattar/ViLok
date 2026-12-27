@@ -26,9 +26,10 @@ Use this checklist before cutting any future ViLok release. **Do not create tags
 
 ## 4. Packaging & Checksums
 - [ ] Build Windows package with `scripts/package-windows.ps1 -Verify` (extracts and tests in an isolated spaced path).
-- [ ] Build Linux and macOS packages with `scripts/package-unix.sh` on real target OS / CI runners.
+- [ ] Build Linux and macOS packages with `bash scripts/package-unix.sh --verify` on compatible target OS / CI runners.
 - [ ] Verify executable permissions (`755`) inside `.tar.gz` archives.
 - [ ] Verify every `.sha256` checksum matches its archive.
+- [ ] Verify extracted `ViLok/LICENSE` matches the tracked root `LICENSE`, and the extracted binary runs `--help` and checks bundled examples.
 
 ## 5. Documentation
 - [ ] `packaging/START-HERE.txt`, `docs/README.md`, `docs/installation.md`, and `docs/troubleshooting.md` links checked.
