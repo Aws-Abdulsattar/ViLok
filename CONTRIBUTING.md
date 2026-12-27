@@ -2,6 +2,8 @@
 
 Start with the [project board](https://github.com/users/sazid63/projects/2/views/1) or [good first issues](https://github.com/sazid63/ViLok/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). Anyone can propose a change through a fork and a pull request. Board editors can update status. Maintainers review and merge changes.
 
+Please follow the [code of conduct](CODE_OF_CONDUCT.md). See [SUPPORT.md](SUPPORT.md) for questions and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+
 ## Take one issue
 
 Read the issue, latest comments and linked pull requests. Pick an unclaimed **Ready** task. Comment with your plan and ask for assignment if needed. If someone is working on it, coordinate before starting. Move it to **In progress** if you can. **Backlog** includes decisions awaiting Sajid.
