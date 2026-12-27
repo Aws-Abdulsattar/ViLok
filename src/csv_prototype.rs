@@ -394,13 +394,8 @@ fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, St
     }
 
     if !rows.is_empty() || !row.is_empty() || !cell.is_empty() || field_started {
-        if !(rows.is_empty() && row.is_empty() && cell.is_empty()) {
-            row.push(cell);
-            rows.push(row);
-        } else {
-            row.push(cell);
-            rows.push(row);
-        }
+        row.push(cell);
+        rows.push(row);
     }
 
     Ok(rows)
@@ -448,7 +443,7 @@ mod tests {
 
     #[test]
     fn round_trips_commas_quotes_newlines_unicode_and_exact_decimals() {
-        let input = "item,amount,paid\r\n\"Tea, \"\"Masala\"\"\r\nChai\",12.50,true\r\n\"नमस्ते\",0.10,false\r\n\"=SUM(A1:A2)\",-99.95,true";
+        let input = "item,amount,paid\r\n\"Tea, \"\"Masala\"\"\r\nChai\",12.50,true\r\n\"à¤¨à¤®à¤¸à¥à¤¤à¥‡\",0.10,false\r\n\"=SUM(A1:A2)\",-99.95,true";
         let schema = expense_schema();
         let table = decode_csv(input, &schema, CsvLimits::default()).unwrap();
         assert_eq!(table.rows.len(), 3);
@@ -457,49 +452,62 @@ mod tests {
             CsvValue::Text("Tea, \"Masala\"\nChai".to_string())
         );
         assert_eq!(table.rows[0][1], CsvValue::Decimal("12.50".to_string()));
-        assert_eq!(table.rows[1][0], CsvValue::Text("नमस्ते".to_string()));
+        assert_eq!(
+            table.rows[1][0],
+            CsvValue::Text("à¤¨à¤®à¤¸à¥à¤¤à¥‡".to_string())
+        );
         assert_eq!(table.rows[2][0], CsvValue::Text("=SUM(A1:A2)".to_string()));
         let exported = encode_csv(&table, CsvLimits::default()).unwrap();
         assert_eq!(
             exported,
-            "item,amount,paid\n\"Tea, \"\"Masala\"\"\nChai\",12.50,true\nनमस्ते,0.10,false\n=SUM(A1:A2),-99.95,true"
+            "item,amount,paid\n\"Tea, \"\"Masala\"\"\nChai\",12.50,true\nà¤¨à¤®à¤¸à¥à¤¤à¥‡,0.10,false\n=SUM(A1:A2),-99.95,true"
         );
     }
 
     #[test]
     fn rejects_header_mismatch_malformed_quotes_wrong_len_and_type_errors() {
         let schema = expense_schema();
-        assert!(decode_csv(
-            "wrong,amount,paid\nRent,100,true",
-            &schema,
-            CsvLimits::default()
-        )
-        .is_err());
-        assert!(decode_csv(
-            "item,amount,paid\n\"unclosed,10,true",
-            &schema,
-            CsvLimits::default()
-        )
-        .is_err());
+        assert!(
+            decode_csv(
+                "wrong,amount,paid\nRent,100,true",
+                &schema,
+                CsvLimits::default()
+            )
+            .is_err()
+        );
+        assert!(
+            decode_csv(
+                "item,amount,paid\n\"unclosed,10,true",
+                &schema,
+                CsvLimits::default()
+            )
+            .is_err()
+        );
         assert!(decode_csv("item,amount,paid\nRent,100", &schema, CsvLimits::default()).is_err());
-        assert!(decode_csv(
-            "item,amount,paid\nRent,,true",
-            &schema,
-            CsvLimits::default()
-        )
-        .is_err());
-        assert!(decode_csv(
-            "item,amount,paid\nRent,abc,true",
-            &schema,
-            CsvLimits::default()
-        )
-        .is_err());
-        assert!(decode_csv(
-            "item,amount,paid\nRent,10.00,yes",
-            &schema,
-            CsvLimits::default()
-        )
-        .is_err());
+        assert!(
+            decode_csv(
+                "item,amount,paid\nRent,,true",
+                &schema,
+                CsvLimits::default()
+            )
+            .is_err()
+        );
+        assert!(
+            decode_csv(
+                "item,amount,paid\nRent,abc,true",
+                &schema,
+                CsvLimits::default()
+            )
+            .is_err()
+        );
+        assert!(
+            decode_csv(
+                "item,amount,paid\nRent,10.00,yes",
+                &schema,
+                CsvLimits::default()
+            )
+            .is_err()
+        );
     }
 
     #[test]
