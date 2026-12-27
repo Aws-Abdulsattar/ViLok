@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
 #[path = "../src/task_result_prototype.rs"]
-mod proposal;
+mod task_result_prototype;
 
-use proposal::*;
+use task_result_prototype::*;
 use vilok::{
     decimal::Decimal,
     task::{TaskKind, TaskValue},
