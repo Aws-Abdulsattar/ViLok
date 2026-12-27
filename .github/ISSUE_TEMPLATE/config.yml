@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and discussion
+    url: https://github.com/sazid63/ViLok/discussions
+    about: Ask about syntax, usage, or propose ideas before starting an issue.
+  - name: Private vulnerability reporting
+    url: https://github.com/sazid63/ViLok/security/advisories/new
+    about: Use this private form for suspected security issues, never a public issue.
+  - name: Contributor guide
+    url: https://github.com/sazid63/ViLok/blob/main/CONTRIBUTING.md
+    about: Find contribution rules and how to request an assignment.
