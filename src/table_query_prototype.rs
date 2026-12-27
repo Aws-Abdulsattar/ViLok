@@ -584,4 +584,43 @@ mod tests {
         assert!(expenses.sort_by("amount", tight).is_err());
         assert!(expenses.project(&["item", "amount"], tight).is_err());
     }
+
+    #[test]
+    fn supports_all_comparison_operators() {
+        let expenses = expenses_table();
+        let budget = QueryBudget::default();
+
+        assert_eq!(
+            expenses
+                .filter("paid", CompareOp::Neq, &Cell::Flag(true), budget)
+                .unwrap()
+                .rows()
+                .len(),
+            1
+        );
+        assert_eq!(
+            expenses
+                .filter("amount", CompareOp::Lt, &num("0"), budget)
+                .unwrap()
+                .rows()
+                .len(),
+            1
+        );
+        assert_eq!(
+            expenses
+                .filter("amount", CompareOp::Lte, &num("5.50"), budget)
+                .unwrap()
+                .rows()
+                .len(),
+            2
+        );
+        assert_eq!(
+            expenses
+                .filter("amount", CompareOp::Gte, &num("250"), budget)
+                .unwrap()
+                .rows()
+                .len(),
+            3
+        );
+    }
 }
