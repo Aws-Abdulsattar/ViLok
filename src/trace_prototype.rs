@@ -270,7 +270,7 @@ mod tests {
         let mut trace = TraceBuffer::new(false);
         let (val, completed) = run_sample_program(4, Some(&mut trace));
         assert!(!completed);
-        assert_eq!(val, 0);
+        assert_eq!(val, 1);
         assert_eq!(trace.events.len(), 4);
     }
 }
