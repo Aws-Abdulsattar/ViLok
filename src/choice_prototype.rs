@@ -6,7 +6,19 @@ pub const MAX_CHOICE_LABELS: usize = 16;
 pub const MAX_LABEL_LEN: usize = 32;
 
 const RESERVED_WORDS: &[&str] = &[
-    "choice", "is", "set", "as", "to", "if", "end", "show", "try", "otherwise", "repeat", "true", "false",
+    "choice",
+    "is",
+    "set",
+    "as",
+    "to",
+    "if",
+    "end",
+    "show",
+    "try",
+    "otherwise",
+    "repeat",
+    "true",
+    "false",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +58,10 @@ impl ChoiceRegistry {
 
     pub fn define(&mut self, name: &str, labels: Vec<&str>) -> Result<(), String> {
         if self.defs.len() >= MAX_CHOICES {
-            return Err(format!("exceeded max choice declarations ({})", MAX_CHOICES));
+            return Err(format!(
+                "exceeded max choice declarations ({})",
+                MAX_CHOICES
+            ));
         }
         if name.trim().is_empty() || name.len() > MAX_LABEL_LEN {
             return Err("invalid choice name length".to_string());
@@ -61,7 +76,10 @@ impl ChoiceRegistry {
             return Err(format!("duplicate choice declaration: {}", name));
         }
         if labels.is_empty() || labels.len() > MAX_CHOICE_LABELS {
-            return Err(format!("choice must declare between 1 and {} labels", MAX_CHOICE_LABELS));
+            return Err(format!(
+                "choice must declare between 1 and {} labels",
+                MAX_CHOICE_LABELS
+            ));
         }
         let mut seen = Vec::with_capacity(labels.len());
         for lbl in labels {
@@ -76,25 +94,40 @@ impl ChoiceRegistry {
             }
             seen.push(lbl.to_string());
         }
-        self.defs.push(ChoiceDef { name: name.to_string(), labels: seen });
+        self.defs.push(ChoiceDef {
+            name: name.to_string(),
+            labels: seen,
+        });
         Ok(())
     }
 
     pub fn resolve(&self, expected_choice: &str, literal: &str) -> Result<ChoiceValue, String> {
-        let def = self.defs.iter().find(|d| d.name == expected_choice)
+        let def = self
+            .defs
+            .iter()
+            .find(|d| d.name == expected_choice)
             .ok_or_else(|| format!("unknown choice type: {}", expected_choice))?;
         let label = if let Some((qual, lbl)) = literal.split_once('.') {
             if qual != expected_choice {
-                return Err(format!("choice type mismatch: expected {}, got {}", expected_choice, qual));
+                return Err(format!(
+                    "choice type mismatch: expected {}, got {}",
+                    expected_choice, qual
+                ));
             }
             lbl
         } else {
             literal
         };
         if !def.labels.iter().any(|l| l == label) {
-            return Err(format!("unknown label {} for choice {}", label, expected_choice));
+            return Err(format!(
+                "unknown label {} for choice {}",
+                label, expected_choice
+            ));
         }
-        Ok(ChoiceValue { choice_name: expected_choice.to_string(), label: label.to_string() })
+        Ok(ChoiceValue {
+            choice_name: expected_choice.to_string(),
+            label: label.to_string(),
+        })
     }
 
     pub fn assign(&self, target: &mut ChoiceValue, literal: &str) -> Result<(), String> {
@@ -105,7 +138,10 @@ impl ChoiceRegistry {
 
     pub fn compare_eq(&self, left: &ChoiceValue, right: &ChoiceValue) -> Result<bool, String> {
         if left.choice_name != right.choice_name {
-            return Err(format!("cannot compare {} with {}", left.choice_name, right.choice_name));
+            return Err(format!(
+                "cannot compare {} with {}",
+                left.choice_name, right.choice_name
+            ));
         }
         Ok(left.label == right.label)
     }
@@ -117,8 +153,10 @@ mod tests {
 
     fn sample_registry() -> ChoiceRegistry {
         let mut reg = ChoiceRegistry::new();
-        reg.define("payment_status", vec!["unpaid", "paid", "overdue"]).unwrap();
-        reg.define("ticket_status", vec!["open", "paid", "closed"]).unwrap();
+        reg.define("payment_status", vec!["unpaid", "paid", "overdue"])
+            .unwrap();
+        reg.define("ticket_status", vec!["open", "paid", "closed"])
+            .unwrap();
         reg
     }
 
@@ -127,7 +165,9 @@ mod tests {
         let reg = sample_registry();
         let mut status = reg.resolve("payment_status", "unpaid").unwrap();
         assert_eq!(status.display(), "unpaid");
-        let target = reg.resolve("payment_status", "payment_status.unpaid").unwrap();
+        let target = reg
+            .resolve("payment_status", "payment_status.unpaid")
+            .unwrap();
         assert!(reg.compare_eq(&status, &target).unwrap());
         reg.assign(&mut status, "paid").unwrap();
         assert_eq!(status.display(), "paid");
