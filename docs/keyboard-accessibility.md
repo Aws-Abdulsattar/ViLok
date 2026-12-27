@@ -18,3 +18,7 @@ Generated playground assets are written to playground/dist/ (kept untracked).
 ## Scope & Constraints
 - No new JavaScript, dependencies, or site redesign.
 - Coordinates cleanly with existing scripts/check-browser.py and parity checks (#86).
+
+## Issue & Verification Reference
+- Covered in **PR #97** (commit `0f0520e`).
+- Verified locally on Windows 11 with Playwright **Chromium 161.0.8219.4**; no UI focus or label defects found.
