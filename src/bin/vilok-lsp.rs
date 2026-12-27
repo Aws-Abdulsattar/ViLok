@@ -1,6 +1,6 @@
 ﻿use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::process::ExitCode;
 
 use vilok::budget::Budgets;
@@ -25,7 +25,7 @@ struct LspRange {
 #[derive(Debug, Clone)]
 struct Document {
     _version: i64,
-    text: String,
+    _text: String,
 }
 
 fn json_escape(s: &str) -> String {
@@ -49,6 +49,7 @@ fn json_escape(s: &str) -> String {
 }
 
 /// Convert a 0-based byte column within a line into UTF-16 code units.
+#[cfg(test)]
 fn byte_col_to_utf16(line: &str, byte_col: usize) -> usize {
     let clamped = byte_col.min(line.len());
     let prefix = if line.is_char_boundary(clamped) {
@@ -452,7 +453,7 @@ fn handle_session<R: BufRead, W: Write>(reader: &mut R, writer: &mut W) -> io::R
                             uri.to_string(),
                             Document {
                                 _version: version,
-                                text: text.to_string(),
+                                _text: text.to_string(),
                             },
                         );
                     }
@@ -479,7 +480,7 @@ fn handle_session<R: BufRead, W: Write>(reader: &mut R, writer: &mut W) -> io::R
                         uri.to_string(),
                         Document {
                             _version: version,
-                            text: text.to_string(),
+                            _text: text.to_string(),
                         },
                     );
                     let diags = check_document_diagnostics(text, &budgets);
