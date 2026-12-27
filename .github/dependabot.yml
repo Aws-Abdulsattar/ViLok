@@ -1,0 +1,18 @@
+# Update proposals only. Existing CI and maintainer review still govern merges.
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directories:
+      - "/"
+      - "/proofs/read-only-capability"
+      - "/web-ui"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    # Review coordinated wasm-bindgen crate/CLI changes together when needed.
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 1
