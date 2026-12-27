@@ -1,276 +1,259 @@
-//! Isolated, opt-in execution trace prototype.
-//! Zero external dependencies, zero unsafe, no I/O, no unapproved grammar.
+﻿//! Isolated, safe-Rust fixed record schema checker prototype (#83).
+//! Zero external dependencies, zero unsafe, no I/O, no new public syntax.
 
-pub const MAX_TRACE_EVENTS: usize = 500;
-pub const MAX_TRACE_BYTES: usize = 16_384;
-const MAX_TRUNCATION_MARKER_BYTES: usize = "truncated=true reason=max_events".len() + 1;
+pub const MAX_SCHEMA_FIELDS: usize = 16;
+pub const MAX_FIELD_NAME_LEN: usize = 32;
+pub const MAX_TEXT_LEN: usize = 256;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TraceKind {
-    Line,
-    Branch {
-        outcome: String,
-    },
-    Loop {
-        outcome: String,
-    },
-    Assign {
-        target: String,
-        value: Option<String>,
-    },
-    Error {
-        reason: String,
-    },
-    Recover {
-        reason: String,
-    },
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScalarKind {
+    Text,
+    Number,
+    Flag,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TraceEvent {
-    pub step: usize,
-    pub line: usize,
-    pub kind: TraceKind,
-}
-
-impl TraceEvent {
-    pub fn format_line(&self) -> String {
-        match &self.kind {
-            TraceKind::Line => format!("step={} line={} kind=line", self.step, self.line),
-            TraceKind::Branch { outcome } => {
-                format!(
-                    "step={} line={} kind=branch outcome={}",
-                    self.step, self.line, outcome
-                )
-            }
-            TraceKind::Loop { outcome } => {
-                format!(
-                    "step={} line={} kind=loop outcome={}",
-                    self.step, self.line, outcome
-                )
-            }
-            TraceKind::Assign { target, value } => match value {
-                Some(v) => format!(
-                    "step={} line={} kind=assign target={} value={}",
-                    self.step, self.line, target, v
-                ),
-                None => format!(
-                    "step={} line={} kind=assign target={}",
-                    self.step, self.line, target
-                ),
-            },
-            TraceKind::Error { reason } => {
-                format!(
-                    "step={} line={} kind=error reason={}",
-                    self.step, self.line, reason
-                )
-            }
-            TraceKind::Recover { reason } => {
-                format!(
-                    "step={} line={} kind=recover reason={}",
-                    self.step, self.line, reason
-                )
-            }
+impl ScalarKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            ScalarKind::Text => "text",
+            ScalarKind::Number => "number",
+            ScalarKind::Flag => "flag",
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TraceBuffer {
-    pub events: Vec<TraceEvent>,
-    pub bytes_used: usize,
-    pub max_events: usize,
-    pub max_bytes: usize,
-    pub include_values: bool,
-    pub truncated: bool,
-    pub truncation_reason: Option<String>,
+pub enum FieldValue {
+    Text(String),
+    Number(i64),
+    Flag(bool),
 }
 
-impl TraceBuffer {
-    pub fn new(include_values: bool) -> Self {
-        Self::with_limits(MAX_TRACE_EVENTS, MAX_TRACE_BYTES, include_values)
-    }
-
-    pub fn with_limits(max_events: usize, max_bytes: usize, include_values: bool) -> Self {
-        Self {
-            events: Vec::new(),
-            bytes_used: 0,
-            max_events,
-            max_bytes,
-            include_values,
-            truncated: false,
-            truncation_reason: None,
+impl FieldValue {
+    pub fn kind(&self) -> ScalarKind {
+        match self {
+            FieldValue::Text(_) => ScalarKind::Text,
+            FieldValue::Number(_) => ScalarKind::Number,
+            FieldValue::Flag(_) => ScalarKind::Flag,
         }
-    }
-
-    pub fn record(&mut self, step: usize, line: usize, kind: TraceKind) {
-        if self.truncated {
-            return;
-        }
-        if self.events.len() >= self.max_events {
-            self.truncated = true;
-            self.truncation_reason = Some("max_events".to_string());
-            return;
-        }
-        let sanitized = match kind {
-            TraceKind::Assign { target, value } => TraceKind::Assign {
-                target,
-                value: if self.include_values { value } else { None },
-            },
-            other => other,
-        };
-        let event = TraceEvent {
-            step,
-            line,
-            kind: sanitized,
-        };
-        let line_len = event.format_line().len() + 1;
-        let reserved = if self.max_bytes > MAX_TRUNCATION_MARKER_BYTES {
-            MAX_TRUNCATION_MARKER_BYTES
-        } else {
-            0
-        };
-        if self.bytes_used + line_len + reserved > self.max_bytes {
-            self.truncated = true;
-            self.truncation_reason = Some("max_bytes".to_string());
-            return;
-        }
-        self.bytes_used += line_len;
-        self.events.push(event);
-    }
-
-    pub fn render(&self) -> String {
-        let mut lines: Vec<String> = self.events.iter().map(TraceEvent::format_line).collect();
-        if self.truncated {
-            let reason = self.truncation_reason.as_deref().unwrap_or("unknown");
-            lines.push(format!("truncated=true reason={}", reason));
-        }
-        lines.join("\n")
     }
 }
 
-pub fn run_sample_program(step_budget: usize, mut trace: Option<&mut TraceBuffer>) -> (i64, bool) {
-    let mut step = 0usize;
-    let mut total = 0i64;
-    macro_rules! tick {
-        ($line:expr, $kind:expr) => {{
-            step += 1;
-            if step > step_budget {
-                return (total, false);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldSpec {
+    pub name: String,
+    pub kind: ScalarKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordSchema {
+    pub name: String,
+    pub fields: Vec<FieldSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedRecord {
+    pub schema_name: String,
+    pub fields: Vec<(String, FieldValue)>,
+}
+
+impl RecordSchema {
+    pub fn new(name: &str, specs: Vec<(&str, ScalarKind)>) -> Result<Self, String> {
+        if name.trim().is_empty() || name.len() > MAX_FIELD_NAME_LEN {
+            return Err("invalid schema name length".to_string());
+        }
+        if specs.is_empty() || specs.len() > MAX_SCHEMA_FIELDS {
+            return Err(format!(
+                "schema must declare between 1 and {} fields",
+                MAX_SCHEMA_FIELDS
+            ));
+        }
+        let mut fields = Vec::with_capacity(specs.len());
+        for (fname, kind) in specs {
+            if fname.trim().is_empty() || fname.len() > MAX_FIELD_NAME_LEN {
+                return Err(format!("invalid field name: {}", fname));
             }
-            if let Some(buf) = trace.as_deref_mut() {
-                buf.record(step, $line, $kind);
+            if fields.iter().any(|f: &FieldSpec| f.name == fname) {
+                return Err(format!("duplicate field in schema: {}", fname));
             }
-        }};
+            fields.push(FieldSpec {
+                name: fname.to_string(),
+                kind,
+            });
+        }
+        Ok(Self {
+            name: name.to_string(),
+            fields,
+        })
     }
-    tick!(1, TraceKind::Line);
-    tick!(
-        1,
-        TraceKind::Assign {
-            target: "total".into(),
-            value: Some("0".into()),
-        }
-    );
-    for i in 1..=3 {
-        tick!(
-            2,
-            TraceKind::Loop {
-                outcome: "continue".into()
+
+    pub fn construct(&self, inputs: Vec<(&str, FieldValue)>) -> Result<CheckedRecord, String> {
+        let mut seen: Vec<&str> = Vec::with_capacity(inputs.len());
+        for (name, _) in &inputs {
+            if seen.contains(name) {
+                return Err(format!("duplicate field in record construction: {}", name));
             }
-        );
-        if i % 2 == 1 {
-            tick!(
-                3,
-                TraceKind::Branch {
-                    outcome: "then".into()
-                }
-            );
-            total += i;
-            tick!(
-                4,
-                TraceKind::Assign {
-                    target: "total".into(),
-                    value: Some(total.to_string()),
-                }
-            );
-        } else {
-            tick!(
-                3,
-                TraceKind::Branch {
-                    outcome: "else".into()
-                }
-            );
-            tick!(
-                5,
-                TraceKind::Error {
-                    reason: "skipped_even".into()
-                }
-            );
-            tick!(
-                5,
-                TraceKind::Recover {
-                    reason: "try_otherwise".into()
-                }
-            );
+            seen.push(name);
+            if !self.fields.iter().any(|f| f.name == *name) {
+                return Err(format!("unknown field for schema {}: {}", self.name, name));
+            }
         }
+        let mut ordered = Vec::with_capacity(self.fields.len());
+        for spec in &self.fields {
+            let found = inputs.iter().find(|(n, _)| *n == spec.name);
+            let (_, val) = match found {
+                Some(pair) => pair,
+                None => return Err(format!("missing required field: {}", spec.name)),
+            };
+            if val.kind() != spec.kind {
+                return Err(format!(
+                    "type mismatch for field {}: expected {}, got {}",
+                    spec.name,
+                    spec.kind.name(),
+                    val.kind().name()
+                ));
+            }
+            if let FieldValue::Text(s) = val {
+                if s.len() > MAX_TEXT_LEN {
+                    return Err(format!("text value too long for field {}", spec.name));
+                }
+            }
+            ordered.push((spec.name.clone(), val.clone()));
+        }
+        Ok(CheckedRecord {
+            schema_name: self.name.clone(),
+            fields: ordered,
+        })
     }
-    tick!(
-        2,
-        TraceKind::Loop {
-            outcome: "exit".into()
+
+    pub fn update(
+        &self,
+        record: &mut CheckedRecord,
+        field: &str,
+        new_val: FieldValue,
+    ) -> Result<(), String> {
+        let spec = self
+            .fields
+            .iter()
+            .find(|f| f.name == field)
+            .ok_or_else(|| format!("unknown field for update: {}", field))?;
+        if new_val.kind() != spec.kind {
+            return Err(format!(
+                "type mismatch for field {}: expected {}, got {}",
+                field,
+                spec.kind.name(),
+                new_val.kind().name()
+            ));
         }
-    );
-    (total, true)
+        if let FieldValue::Text(s) = &new_val {
+            if s.len() > MAX_TEXT_LEN {
+                return Err(format!("text value too long for field {}", field));
+            }
+        }
+        if let Some(slot) = record.fields.iter_mut().find(|(n, _)| n == field) {
+            slot.1 = new_val;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn normal_and_traced_outputs_match_with_deterministic_order() {
-        let normal = run_sample_program(100, None);
-        let mut trace = TraceBuffer::new(false);
-        let traced = run_sample_program(100, Some(&mut trace));
-        assert_eq!(normal, traced);
-        assert_eq!(traced, (4, true));
-        assert!(!trace.truncated);
-        let steps: Vec<usize> = trace.events.iter().map(|e| e.step).collect();
-        let mut sorted = steps.clone();
-        sorted.sort();
-        assert_eq!(steps, sorted);
-        let rendered = trace.render();
-        assert!(rendered.contains("kind=branch outcome=then"));
-        assert!(rendered.contains("kind=branch outcome=else"));
-        assert!(rendered.contains("kind=loop outcome=continue"));
-        assert!(rendered.contains("kind=loop outcome=exit"));
-        assert!(rendered.contains("kind=error reason=skipped_even"));
-        assert!(rendered.contains("kind=recover reason=try_otherwise"));
-        assert!(!rendered.contains("value="));
+    fn contact_schema() -> RecordSchema {
+        RecordSchema::new(
+            "Contact",
+            vec![
+                ("name", ScalarKind::Text),
+                ("phone", ScalarKind::Text),
+                ("age", ScalarKind::Number),
+            ],
+        )
+        .unwrap()
     }
 
     #[test]
-    fn enforces_event_and_byte_limits_including_marker() {
-        let mut ev_buf = TraceBuffer::with_limits(3, MAX_TRACE_BYTES, false);
-        let _ = run_sample_program(100, Some(&mut ev_buf));
-        assert!(ev_buf.truncated);
-        assert_eq!(ev_buf.truncation_reason.as_deref(), Some("max_events"));
-        assert_eq!(ev_buf.events.len(), 3);
-
-        let limit = 100;
-        let mut byte_buf = TraceBuffer::with_limits(MAX_TRACE_EVENTS, limit, false);
-        let _ = run_sample_program(100, Some(&mut byte_buf));
-        assert!(byte_buf.truncated);
-        assert_eq!(byte_buf.truncation_reason.as_deref(), Some("max_bytes"));
-        assert!(byte_buf.render().len() <= limit);
+    fn valid_construction_preserves_declaration_order() {
+        let schema = contact_schema();
+        let rec = schema
+            .construct(vec![
+                ("age", FieldValue::Number(24)),
+                ("name", FieldValue::Text("Asha".into())),
+                ("phone", FieldValue::Text("9876543210".into())),
+            ])
+            .unwrap();
+        let keys: Vec<&str> = rec.fields.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, vec!["name", "phone", "age"]);
     }
 
     #[test]
-    fn terminates_cleanly_at_step_budget() {
-        let mut trace = TraceBuffer::new(false);
-        let (val, completed) = run_sample_program(4, Some(&mut trace));
-        assert!(!completed);
-        assert_eq!(val, 0);
-        assert_eq!(trace.events.len(), 4);
+    fn rejects_duplicates_missing_unknown_and_type_mismatches() {
+        assert!(RecordSchema::new(
+            "Bad",
+            vec![("a", ScalarKind::Text), ("a", ScalarKind::Number)]
+        )
+        .is_err());
+        let schema = contact_schema();
+        assert!(schema
+            .construct(vec![
+                ("name", FieldValue::Text("A".into())),
+                ("phone", FieldValue::Text("1".into()))
+            ])
+            .is_err());
+        assert!(schema
+            .construct(vec![
+                ("name", FieldValue::Text("A".into())),
+                ("phone", FieldValue::Text("1".into())),
+                ("age", FieldValue::Number(1)),
+                ("extra", FieldValue::Flag(true))
+            ])
+            .is_err());
+        assert!(schema
+            .construct(vec![
+                ("name", FieldValue::Text("A".into())),
+                ("phone", FieldValue::Text("1".into())),
+                ("age", FieldValue::Text("24".into()))
+            ])
+            .is_err());
+        assert!(schema
+            .construct(vec![
+                ("name", FieldValue::Text("A".into())),
+                ("name", FieldValue::Text("B".into())),
+                ("phone", FieldValue::Text("1".into())),
+                ("age", FieldValue::Number(1))
+            ])
+            .is_err());
+    }
+
+    #[test]
+    fn invalid_update_preserves_state_and_enforces_bounds() {
+        let schema = contact_schema();
+        let mut rec = schema
+            .construct(vec![
+                ("name", FieldValue::Text("Asha".into())),
+                ("phone", FieldValue::Text("9876543210".into())),
+                ("age", FieldValue::Number(24)),
+            ])
+            .unwrap();
+        let before = rec.clone();
+        assert!(schema
+            .update(&mut rec, "age", FieldValue::Text("oops".into()))
+            .is_err());
+        assert!(schema
+            .update(&mut rec, "missing", FieldValue::Number(1))
+            .is_err());
+        assert!(schema
+            .update(
+                &mut rec,
+                "name",
+                FieldValue::Text("x".repeat(MAX_TEXT_LEN + 1))
+            )
+            .is_err());
+        assert_eq!(rec, before);
+        assert!(schema
+            .update(&mut rec, "age", FieldValue::Number(25))
+            .is_ok());
+        assert_eq!(rec.fields[2].1, FieldValue::Number(25));
     }
 }
