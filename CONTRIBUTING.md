@@ -60,6 +60,14 @@ cargo run -- check examples/shopping.vilok
 For isolated Rust prototypes named `src/*_prototype.rs`, also add a matching Cargo integration test in `tests/*_prototype.rs` with `#![forbid(unsafe_code)]` and a `#[path = "../src/..."]` module declaration. Include meaningful tests for valid inputs, invalid inputs, and bounds. The existing three-platform CI runs these through `cargo test --locked`, and the project-policy integration test catches missing harnesses, tracked JavaScript/TypeScript and unapproved core dependency additions. Generated browser bindings remain untracked; the pinned proof and browser crates are checked separately. This is a guardrail, not a code review or coverage percentage.
 Run your changed example and include the result. Commit only related files. Push your branch with `git push -u origin HEAD` and open a pull request to `sazid63/ViLok` on main. Add `Closes #123` with the real number if the PR finishes the issue. Move to **In review** when ready. Review feedback and the three platform checks before merging. Mark **Done** after the fix lands.
 
+## Maintainer PR guardrails
+
+New pull requests run two read-only automation checks in addition to the three-platform build. Dependency review checks GitHub's dependency graph for newly introduced moderate-or-higher known vulnerabilities across runtime, development and unknown scopes. It does not replace Dependabot, CodeQL, license review or human review. The dependency review check is not an approval of a new dependency; Sajid must still approve dependency changes.
+
+Only maintainers should apply or remove the neutral `do not merge`, `needs tests`, `needs docs` and `needs decision` labels. The label check reports failure while any is present; the check runs again when labels change. These labels are separate from WOCS eligibility or difficulty labels. The checks do not merge or close anything. CODEOWNERS requests Sajid's review for policy, dependency, build, grammar and permission-related files; it does not grant access or change required branch review settings. Required check enforcement is a separate repository setting, so maintainers should verify these checks before making them required.
+
+The label policy can be tested locally with `python -B -m unittest discover -s scripts -p test_check_pr_labels.py`. The existing Rust and packaging checks still apply.
+
 ## Browser checks
 
 For shared engine, playground or website changes, run these commands from the repository root with the Rust `wasm32-unknown-unknown` target available. No Node.js or npm is needed. The separate browser crate pins its own dependencies; the matching wasm-bindgen CLI is required. Set `WASM_BINDGEN` to the path of an official verified matching prebuilt CLI if it is not on PATH. The website includes content from Markdown, including the state and decision pages.

@@ -1,0 +1,22 @@
+# Request maintainer review for project policy and sensitive implementation areas.
+# Ownership requests alone do not make approvals a required branch rule.
+/.github/ @sazid63
+/AGENTS.md @sazid63
+/CONTRIBUTING.md @sazid63
+/SECURITY.md @sazid63
+/CODE_OF_CONDUCT.md @sazid63
+/LICENSE @sazid63
+/Cargo.toml @sazid63
+/**/Cargo.toml @sazid63
+/Cargo.lock @sazid63
+/**/Cargo.lock @sazid63
+/scripts/ @sazid63
+/src/engine.rs @sazid63
+/src/engine/ @sazid63
+/src/budget.rs @sazid63
+/src/budget/ @sazid63
+/src/permission.rs @sazid63
+/src/permission/ @sazid63
+/proofs/ @sazid63
+/docs/specification.md @sazid63
+/docs/decisions.md @sazid63
