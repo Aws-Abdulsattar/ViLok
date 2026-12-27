@@ -156,6 +156,9 @@ Open decisions for Sajid:
   experimental API permits a Rust-backed caller to inspect the error; charged
   work is never refunded.
 
+See the [named task inputs proposal](named-task-inputs.md) for a bounded check-time
+prototype of labels and literal defaults. It does not change the interpreter.
+
 ## Names that can't clash
 
 - A task name can't match a command word, another task or a name in the main steps.
