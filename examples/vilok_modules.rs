@@ -380,15 +380,21 @@ fn labeling_example() -> Vec<ModuleSource> {
     ]
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
     let limits = ModuleLimits::default();
-    let billing = resolve_and_check(&billing_example(), "main", &limits)
-        .expect("billing example should resolve");
-    let labeling = resolve_and_check(&labeling_example(), "main", &limits)
-        .expect("labeling example should resolve");
+    // Keep demo output independent of module source and diagnostic contents.
+    if resolve_and_check(&billing_example(), "main", &limits).is_err() {
+        eprintln!("Billing example did not resolve.");
+        return std::process::ExitCode::FAILURE;
+    }
+    if resolve_and_check(&labeling_example(), "main", &limits).is_err() {
+        eprintln!("Labeling example did not resolve.");
+        return std::process::ExitCode::FAILURE;
+    }
 
-    println!("Billing order: {:?}", billing.order);
-    println!("Labeling order: {:?}", labeling.order);
+    println!("Billing example: resolved successfully.");
+    println!("Labeling example: resolved successfully.");
+    std::process::ExitCode::SUCCESS
 }
 
 #[cfg(test)]
