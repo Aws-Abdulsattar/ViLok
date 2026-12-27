@@ -55,6 +55,7 @@ cargo build --locked --release
 cargo run -- check examples/shopping.vilok
 ```
 
+For isolated Rust prototypes named `src/*_prototype.rs`, also add a matching Cargo integration test in `tests/*_prototype.rs` with `#![forbid(unsafe_code)]` and a `#[path = "../src/..."]` module declaration. Include meaningful tests for valid inputs, invalid inputs, and bounds. The existing three-platform CI runs these through `cargo test --locked`, and the project-policy integration test catches missing harnesses, tracked JavaScript/TypeScript and unapproved core dependency additions. Generated browser bindings remain untracked; the pinned proof and browser crates are checked separately. This is a guardrail, not a code review or coverage percentage.
 Run your changed example and include the result. Commit only related files. Push your branch with `git push -u origin HEAD` and open a pull request to `sazid63/ViLok` on main. Add `Closes #123` with the real number if the PR finishes the issue. Move to **In review** when ready. Review feedback and the three platform checks before merging. Mark **Done** after the fix lands.
 
 ## Browser checks
