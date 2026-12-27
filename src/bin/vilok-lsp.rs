@@ -1,4 +1,4 @@
-﻿use std::collections::HashMap;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
@@ -225,7 +225,12 @@ impl<'a> Parser<'a> {
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| "invalid utf8 in number")?;
-        let n = s.split('.').next().unwrap_or("0").parse::<i64>().unwrap_or(0);
+        let n = s
+            .split('.')
+            .next()
+            .unwrap_or("0")
+            .parse::<i64>()
+            .unwrap_or(0);
         Ok(Json::Number(n))
     }
 
@@ -258,8 +263,8 @@ impl<'a> Parser<'a> {
                             }
                             let hex = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
                                 .map_err(|_| "invalid hex")?;
-                            let code = u16::from_str_radix(hex, 16)
-                                .map_err(|_| "bad unicode escape")?;
+                            let code =
+                                u16::from_str_radix(hex, 16).map_err(|_| "bad unicode escape")?;
                             self.pos += 4;
                             if (0xD800..=0xDBFF).contains(&code)
                                 && self.bytes[self.pos..].starts_with(b"\\u")
@@ -273,8 +278,7 @@ impl<'a> Parser<'a> {
                                 if (0xDC00..=0xDFFF).contains(&low) {
                                     self.pos += 6;
                                     let combined = 0x10000
-                                        + (((code as u32 - 0xD800) << 10)
-                                            | (low as u32 - 0xDC00));
+                                        + (((code as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
                                     if let Some(ch) = char::from_u32(combined) {
                                         out.push(ch);
                                         continue;
