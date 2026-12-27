@@ -2424,6 +2424,29 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn reject_iteration_replacement(&self, name: &str) -> Result<(), String> {
+        if self.iterating_lists.contains(&name) {
+            Err(format!(
+                "Do not replace '{name}' while looping through it. Use a different list inside this loop."
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn reject_active_list_arguments(&self, arguments: &[Expression<'a>]) -> Result<(), String> {
+        for argument in arguments {
+            if let Expression::Single(Term::Name(name)) = argument
+                && self.iterating_lists.contains(name)
+            {
+                return Err(format!(
+                    "Do not pass '{name}' to a task or procedure while looping through it. Use a different list inside this loop."
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn reject_constant(&self, names: &Names, name: &str) -> Result<(), String> {
         if names.is_constant(name) {
             Err(format!(
@@ -2519,6 +2542,7 @@ impl<'a> Parser<'a> {
                     let Some(call) = task_call(&tokens[1..], names, true)? else {
                         return Err(format!("Task procedure '{name}' has no checked signature."));
                     };
+                    self.reject_active_list_arguments(&call.arguments)?;
                     Action::ProcedureCall(name, call.arguments)
                 }
                 ["do", name, "using", ..] => {
@@ -2533,6 +2557,7 @@ impl<'a> Parser<'a> {
                     let Some(call) = task_call(&tokens[1..], names, true)? else {
                         return Err(format!("Task procedure '{name}' has no checked signature."));
                     };
+                    self.reject_active_list_arguments(&call.arguments)?;
                     Action::ProcedureCall(name, call.arguments)
                 }
                 ["keep", name, "to", parts @ ..] => {
@@ -2631,6 +2656,29 @@ impl<'a> Parser<'a> {
                     names.record_fields.insert(name, fields);
                     Action::RecordCreate(name, entries)
                 }
+                ["set", name, "to", "an", "empty", "list", "of", "text"] => {
+                    self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
+                    define(names, name, Kind::List(ElementKind::Text))?;
+                    Action::Set(name, Expression::ListEmpty(ElementKind::Text))
+                }
+                ["set", name, "to", "an", "empty", "list", "of", "numbers"] => {
+                    self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
+                    define(names, name, Kind::List(ElementKind::Decimal))?;
+                    Action::Set(name, Expression::ListEmpty(ElementKind::Decimal))
+                }
+                ["set", name, "to", "an", "empty", "list", "of", "booleans"] => {
+                    self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
+                    define(names, name, Kind::List(ElementKind::Boolean))?;
+                    Action::Set(name, Expression::ListEmpty(ElementKind::Boolean))
+                }
+                ["set", _name, "to", "an", "empty", "list", "of", ..] => {
+                    return Err(
+                        "Choose 'text', 'numbers' or 'booleans' after 'an empty list of'.".into(),
+                    );
+                }
                 ["set", field, "of", record, "to", parts @ ..] if !parts.is_empty() => {
                     self.reject_constant(names, record)?;
                     let Some(Kind::Record) = names.get(record) else {
@@ -2659,6 +2707,7 @@ impl<'a> Parser<'a> {
                         .is_some_and(|task_name| names.task_names.contains(task_name)) =>
                 {
                     self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
                     let expected = match *type_name {
                         "text" => Kind::Text,
                         "number" => Kind::Number,
@@ -2670,6 +2719,8 @@ impl<'a> Parser<'a> {
                     let Some(call) = task_call(parts, names, false)? else {
                         return Err("Call this task with 'using' and its inputs.".into());
                     };
+                    self.reject_active_list_arguments(&call.arguments)?;
+                    self.reject_active_list_arguments(&call.arguments)?;
                     if expected != call.return_kind {
                         return Err(format!(
                             "'{name}' is declared as {type_name}, but the task returns {}.",
@@ -2724,6 +2775,7 @@ impl<'a> Parser<'a> {
                 }
                 ["set", name, "to", "copy", "of", source_name] => {
                     self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
                     match names.get(source_name) {
                         Some(Kind::Record) => {
                             define(names, name, Kind::Record)?;
@@ -2746,6 +2798,7 @@ impl<'a> Parser<'a> {
                 }
                 ["set", name, "to", "map", list_name, "using", task_name] => {
                     self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
                     let source_kind = list_kind(list_name, names)?;
                     let source_kind = source_kind_for_element(source_kind);
                     if names.procedure_names.contains(task_name) {
@@ -2792,6 +2845,7 @@ impl<'a> Parser<'a> {
                 }
                 ["set", name, "to", "filter", list_name, "using", task_name] => {
                     self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
                     let source_kind = list_kind(list_name, names)?;
                     let source_kind = source_kind_for_element(source_kind);
                     if names.procedure_names.contains(task_name) {
@@ -2841,9 +2895,11 @@ impl<'a> Parser<'a> {
                         .is_some_and(|task_name| names.task_names.contains(task_name)) =>
                 {
                     self.reject_constant(names, name)?;
+                    self.reject_iteration_replacement(name)?;
                     let Some(call) = task_call(parts, names, false)? else {
                         return Err("Call this task with 'using' and its inputs.".into());
                     };
+                    self.reject_active_list_arguments(&call.arguments)?;
                     define(names, name, call.return_kind)?;
                     Action::TaskAssign(name, call.name, call.arguments)
                 }
