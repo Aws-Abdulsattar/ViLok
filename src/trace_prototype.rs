@@ -125,11 +125,7 @@ impl TraceBuffer {
             kind: sanitized,
         };
         let line_len = event.format_line().len() + 1;
-        let reserved = if self.max_bytes > MAX_TRUNCATION_MARKER_BYTES {
-            MAX_TRUNCATION_MARKER_BYTES
-        } else {
-            0
-        };
+        let reserved = self.max_bytes.min(MAX_TRUNCATION_MARKER_BYTES);
         if self.bytes_used + line_len + reserved > self.max_bytes {
             self.truncated = true;
             self.truncation_reason = Some("max_bytes".to_string());
@@ -140,12 +136,25 @@ impl TraceBuffer {
     }
 
     pub fn render(&self) -> String {
-        let mut lines: Vec<String> = self.events.iter().map(TraceEvent::format_line).collect();
+        let mut out = self
+            .events
+            .iter()
+            .map(TraceEvent::format_line)
+            .collect::<Vec<_>>()
+            .join("\n");
         if self.truncated {
             let reason = self.truncation_reason.as_deref().unwrap_or("unknown");
-            lines.push(format!("truncated=true reason={}", reason));
+            let marker = format!("truncated=true reason={}", reason);
+            if out.is_empty() {
+                if marker.len() <= self.max_bytes {
+                    out = marker;
+                }
+            } else if out.len() + 1 + marker.len() <= self.max_bytes {
+                out.push('\n');
+                out.push_str(&marker);
+            }
         }
-        lines.join("\n")
+        out
     }
 }
 
@@ -263,6 +272,24 @@ mod tests {
         assert!(byte_buf.truncated);
         assert_eq!(byte_buf.truncation_reason.as_deref(), Some("max_bytes"));
         assert!(byte_buf.render().len() <= limit);
+    }
+
+    #[test]
+    fn very_small_and_zero_budgets_never_exceed_limit() {
+        for limit in [
+            0usize,
+            1,
+            10,
+            20,
+            "truncated=true reason=max_bytes".len() - 1,
+        ] {
+            let mut buf = TraceBuffer::with_limits(MAX_TRACE_EVENTS, limit, false);
+            let _ = run_sample_program(100, Some(&mut buf));
+            assert!(buf.truncated);
+            assert_eq!(buf.truncation_reason.as_deref(), Some("max_bytes"));
+            assert!(buf.events.is_empty());
+            assert!(buf.render().len() <= limit);
+        }
     }
 
     #[test]
