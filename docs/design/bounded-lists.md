@@ -204,6 +204,24 @@ milk, oat bread, orange
 The maintained executable sample is
 [`examples/list-basics.vilok`](../../examples/list-basics.vilok).
 
+### Candidate typed-empty-list exercise
+
+This exercise is not approved language syntax. It builds a typed list from
+user input, keeping the type fixed even though the list starts empty:
+
+```text
+set totals to an empty list of numbers
+
+repeat 3 times
+    ask for a number as entry
+    add entry to totals
+end repeat
+
+for each total in totals
+    show total
+end for
+```
+
 ## Implementation status matrix
 
 | Piece | In this branch | Where |
@@ -220,6 +238,7 @@ The maintained executable sample is
 | Runner, terminal and WebAssembly exposure | yes, through the shared interpreter | `src/engine.rs`, `src/wasm.rs` |
 | Runnable example and guide | yes | `examples/list-basics.vilok`, `docs/guide.md` |
 | Candidate `for each name in list` parser, checker and runner | yes, on a draft branch; not approved | `src/engine/parser.rs`, `src/engine.rs` |
+| Candidate typed empty-list syntax | yes, in an isolated implementation; not approved | `set totals to an empty list of numbers` |
 | Approved list iteration and empty-list syntax | no, awaiting a separate decision | — |
 | List/run caps | current bounded-core defaults; still provisional | `src/list.rs` |
 

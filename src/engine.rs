@@ -114,6 +114,7 @@ enum Expression<'a> {
     Round(Box<Expression<'a>>, u32),
     Boolean(Box<Condition<'a>>),
     List(Vec<Term<'a>>, ElementKind),
+    ListEmpty(ElementKind),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
     ListEnd(&'a str, bool),
@@ -404,6 +405,22 @@ fn snapshot_list(values: &Values, name: &str) -> Result<Vec<ListElement>, Fault>
         .map_err(|error| Fault::from(error.to_string()))
 }
 
+fn private_value(value: &Value, list_budget: &RunBudget) -> Result<Value, Fault> {
+    match value {
+        Value::List(list) => {
+            let list = list.borrow();
+            let kind = list
+                .kind()
+                .expect("language lists retain their type when empty");
+            let elements = list
+                .snapshot()
+                .map_err(|error| Fault::from(error.to_string()))?;
+            derived_list(elements, kind, list_budget)
+        }
+        _ => Ok(value.clone()),
+    }
+}
+
 fn list_element_kind(values: &Values<'_>, name: &str) -> ElementKind {
     let Some(Value::List(list)) = values.get(name) else {
         unreachable!("checked list expressions use a list here")
@@ -505,6 +522,10 @@ impl Expression<'_> {
                     let element = list_element(item.get(values))?;
                     list.add(element).map_err(|error| error.to_string())?;
                 }
+                Ok(Value::List(Rc::new(RefCell::new(list))))
+            }
+            Self::ListEmpty(kind) => {
+                let list = List::new_typed(*kind, ListLimits::default(), list_budget);
                 Ok(Value::List(Rc::new(RefCell::new(list))))
             }
             Self::ListLength(name) => {
@@ -1558,7 +1579,7 @@ impl<'a> Run<'a, '_> {
             .try_reserve(task.parameters.len())
             .map_err(|_| Fault::from("Not enough memory to start this task."))?;
         for (parameter, value) in task.parameters.iter().zip(arguments) {
-            frame.insert(parameter.name, value);
+            frame.insert(parameter.name, private_value(&value, &self.list_budget)?);
         }
         let caller_values = std::mem::replace(&mut self.values, frame);
         let caller_constants = std::mem::take(&mut self.constants);
@@ -1991,7 +2012,10 @@ impl<'a> Run<'a, '_> {
                                 parameter.name, procedure.name
                             ))));
                         }
-                        frame.insert(parameter.name, value);
+                        frame.insert(
+                            parameter.name,
+                            private_value(&value, &self.list_budget).map_err(fail)?,
+                        );
                     }
                     let caller_values = std::mem::replace(&mut self.values, frame);
                     let caller_constants = std::mem::take(&mut self.constants);
@@ -2045,7 +2069,10 @@ impl<'a> Run<'a, '_> {
                         .try_reserve(task.parameters.len())
                         .map_err(|_| fail("Not enough memory to start this task.".into()))?;
                     for (parameter, value) in task.parameters.iter().zip(argument_values) {
-                        frame.insert(parameter.name, value);
+                        frame.insert(
+                            parameter.name,
+                            private_value(&value, &self.list_budget).map_err(fail)?,
+                        );
                     }
 
                     let caller_values = std::mem::replace(&mut self.values, frame);
