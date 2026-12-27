@@ -10,6 +10,7 @@ cd "$REPO_ROOT"
 TARGET=""
 OUTPUT_DIR="dist"
 SKIP_BUILD=0
+VERIFY=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -21,13 +22,17 @@ while [ $# -gt 0 ]; do
             OUTPUT_DIR="${2:?Missing value for --output-dir}"
             shift 2
             ;;
+        --verify)
+            VERIFY=1
+            shift
+            ;;
         --skip-build)
             SKIP_BUILD=1
             shift
             ;;
         *)
             echo "Unknown option: $1" >&2
-            echo "Usage: $0 [--target <triple>] [--output-dir <dir>] [--skip-build]" >&2
+            echo "Usage: $0 [--target <triple>] [--output-dir <dir>] [--skip-build] [--verify]" >&2
             exit 1
             ;;
     esac
@@ -91,6 +96,7 @@ mkdir -p "$STAGE_DIR/examples" "$STAGE_DIR/docs"
 
 # Explicit allowlist matching the Windows portable layout.
 cp "$BIN_SRC" "$STAGE_DIR/vilok"
+cp "LICENSE" "$STAGE_DIR/LICENSE"
 chmod 755 "$STAGE_DIR/vilok"
 cp "packaging/START-HERE.txt" "$STAGE_DIR/START-HERE.txt"
 cp "examples/price.vilok" "$STAGE_DIR/examples/price.vilok"
@@ -115,3 +121,32 @@ fi
 printf '%s  %s\n' "$HASH" "$(basename "$ARCHIVE")" > "$CHECKSUM"
 echo "Created $ARCHIVE"
 echo "SHA-256: $HASH"
+
+if [ "$VERIFY" -eq 1 ]; then
+    # The checksum contains the archive basename.
+    (
+        cd "$OUTPUT_DIR"
+        if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum -c "$(basename "$CHECKSUM")"
+        else
+            shasum -a 256 -c "$(basename "$CHECKSUM")"
+        fi
+    )
+    VERIFY_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/ViLok Verify.XXXXXXXX")"
+    trap 'rm -rf "$VERIFY_ROOT"' 0
+    tar -xzf "$ARCHIVE" -C "$VERIFY_ROOT"
+    EXTRACTED_ROOT="$VERIFY_ROOT/ViLok"
+    if ! cmp -s "LICENSE" "$EXTRACTED_ROOT/LICENSE"; then
+        echo "Extracted LICENSE missing or does not match repository LICENSE." >&2
+        exit 1
+    fi
+    echo "Extracted LICENSE matches repository LICENSE (byte-for-byte)."
+    (
+        cd "$EXTRACTED_ROOT"
+        test -x ./vilok
+        ./vilok --help
+        ./vilok check examples/quiz.vilok
+        ./vilok check examples/shopping.vilok
+    )
+    echo "Verification passed in isolated spaced path."
+fi
