@@ -113,10 +113,10 @@ impl RecordSchema {
                     val.kind().name()
                 ));
             }
-            if let FieldValue::Text(s) = val {
-                if s.len() > MAX_TEXT_LEN {
-                    return Err(format!("text value too long for field {}", spec.name));
-                }
+            if let FieldValue::Text(s) = val
+                && s.len() > MAX_TEXT_LEN
+            {
+                return Err(format!("text value too long for field {}", spec.name));
             }
             ordered.push((spec.name.clone(), val.clone()));
         }
@@ -145,10 +145,10 @@ impl RecordSchema {
                 new_val.kind().name()
             ));
         }
-        if let FieldValue::Text(s) = &new_val {
-            if s.len() > MAX_TEXT_LEN {
-                return Err(format!("text value too long for field {}", field));
-            }
+        if let FieldValue::Text(s) = &new_val
+            && s.len() > MAX_TEXT_LEN
+        {
+            return Err(format!("text value too long for field {}", field));
         }
         if let Some(slot) = record.fields.iter_mut().find(|(n, _)| n == field) {
             slot.1 = new_val;
