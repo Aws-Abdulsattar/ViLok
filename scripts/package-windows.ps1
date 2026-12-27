@@ -179,8 +179,15 @@ try {
             & $Exe run (Join-Path $ExtractedRoot "examples\price.vilok") | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Extracted run failed on price.vilok" }
 
-            "15" | & $Exe demo | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Extracted demo failed" }
+            # Redirect a real input file so the demo also works on headless CI.
+            $DemoInput = Join-Path $VerifyRoot "demo-input.txt"
+            $DemoOutput = Join-Path $VerifyRoot "demo-output.txt"
+            $DemoError = Join-Path $VerifyRoot "demo-error.txt"
+            Set-Content -LiteralPath $DemoInput -Value "15" -Encoding Ascii
+            $Demo = Start-Process -FilePath $Exe -ArgumentList "demo" -WorkingDirectory $ExtractedRoot -RedirectStandardInput $DemoInput -RedirectStandardOutput $DemoOutput -RedirectStandardError $DemoError -Wait -PassThru -WindowStyle Hidden
+            if ($Demo.ExitCode -ne 0 -or (Get-Content -LiteralPath $DemoOutput -Raw) -notmatch 'Correct!') {
+                throw "Extracted demo failed: $(Get-Content -LiteralPath $DemoError -Raw)"
+            }
 
             Write-Host "Verification passed in isolated spaced path."
         }
