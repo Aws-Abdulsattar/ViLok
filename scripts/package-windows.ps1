@@ -84,6 +84,7 @@ try {
     # Explicit allowlist prevents accidental inclusion of caches, Git metadata, or private files.
     $AllowList = @(
         @{ Source = $ExeSource; Dest = "vilok.exe" },
+        @{ Source = (Join-Path $RepoRoot "LICENSE"); Dest = "LICENSE" },
         @{ Source = (Join-Path $RepoRoot "Try-ViLok.cmd"); Dest = "Try-ViLok.cmd" },
         @{ Source = (Join-Path $RepoRoot "packaging\START-HERE.txt"); Dest = "START-HERE.txt" },
         @{ Source = (Join-Path $RepoRoot "examples\price.vilok"); Dest = "examples\price.vilok" },
@@ -152,6 +153,16 @@ try {
             }
 
             $ExtractedRoot = Join-Path $VerifyRoot "ViLok"
+            $ExtractedLicense = Join-Path $ExtractedRoot "LICENSE"
+            if (-not (Test-Path -LiteralPath $ExtractedLicense -PathType Leaf)) {
+                throw "Extracted LICENSE missing at $ExtractedLicense"
+            }
+            $SourceLicense = Join-Path $RepoRoot "LICENSE"
+            if ((Get-FileHash -LiteralPath $SourceLicense -Algorithm SHA256).Hash -ne
+                (Get-FileHash -LiteralPath $ExtractedLicense -Algorithm SHA256).Hash) {
+                throw "Extracted LICENSE does not match the repository LICENSE"
+            }
+            Write-Host "Extracted LICENSE matches repository LICENSE (SHA-256)."
             $Exe = Join-Path $ExtractedRoot "vilok.exe"
             if (-not (Test-Path -LiteralPath $Exe)) {
                 throw "Extracted executable missing at $Exe"
@@ -168,8 +179,15 @@ try {
             & $Exe run (Join-Path $ExtractedRoot "examples\price.vilok") | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Extracted run failed on price.vilok" }
 
-            "15" | & $Exe demo | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Extracted demo failed" }
+            # Redirect a real input file so the demo also works on headless CI.
+            $DemoInput = Join-Path $VerifyRoot "demo-input.txt"
+            $DemoOutput = Join-Path $VerifyRoot "demo-output.txt"
+            $DemoError = Join-Path $VerifyRoot "demo-error.txt"
+            Set-Content -LiteralPath $DemoInput -Value "15" -Encoding Ascii
+            $Demo = Start-Process -FilePath $Exe -ArgumentList "demo" -WorkingDirectory $ExtractedRoot -RedirectStandardInput $DemoInput -RedirectStandardOutput $DemoOutput -RedirectStandardError $DemoError -Wait -PassThru -WindowStyle Hidden
+            if ($Demo.ExitCode -ne 0 -or (Get-Content -LiteralPath $DemoOutput -Raw) -notmatch 'Correct!') {
+                throw "Extracted demo failed: $(Get-Content -LiteralPath $DemoError -Raw)"
+            }
 
             Write-Host "Verification passed in isolated spaced path."
         }
