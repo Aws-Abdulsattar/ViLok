@@ -1,38 +1,38 @@
 # ViLok examples index
 
 Every example in this index is covered by `tests/examples.rs` unless noted
-otherwise. Examples marked candidate use syntax that is implemented but not
-approved language behavior.
+otherwise. Examples marked **Candidate** use syntax that is implemented in the
+interpreter but not yet approved as stable language behavior.
 
-| Example | Demonstrates |
-| --- | --- |
-| [decimal.vilok](../examples/decimal.vilok) | Exact decimals, multiplication, division and rounding |
-| [discount.vilok](../examples/discount.vilok) | Notes, arithmetic, comparisons and alternatives |
-| [expense-ledger.vilok](../examples/expense-ledger.vilok) | Expense summaries and list processing |
-| [inventory-calculator.vilok](../examples/inventory-calculator.vilok) | Records, quantities and inventory totals |
-| [list-basics.vilok](../examples/list-basics.vilok) | List creation and bounded mutation |
-| [list-search.vilok](../examples/list-search.vilok) | Search and membership expressions |
-| [menu-calculator.vilok](../examples/menu-calculator.vilok) | Reusable tasks and menu calculations |
-| [packing.vilok](../examples/packing.vilok) | Repeat input, text checks and totals |
-| [practice.vilok](../examples/practice.vilok) | Quiz rounds and answer feedback |
-| [price.vilok](../examples/price.vilok) | A basic calculation |
-| [quiz.vilok](../examples/quiz.vilok) | Interactive input and retry behavior |
-| [range-control.vilok](../examples/range-control.vilok) | Candidate ranges and membership |
-| [reading.vilok](../examples/reading.vilok) | Text and reading examples |
-| [record-basics.vilok](../examples/record-basics.vilok) | Candidate record creation and field updates |
-| [savings.vilok](../examples/savings.vilok) | Repeat input and savings totals |
-| [shopping.vilok](../examples/shopping.vilok) | Shopping totals and customer input |
-| [student-marks.vilok](../examples/student-marks.vilok) | Numeric list summaries and sorting |
-| [task-composition.vilok](../examples/task-composition.vilok) | Candidate task composition |
-| [task-list-calculator.vilok](../examples/task-list-calculator.vilok) | Candidate tasks with list inputs |
-| [text-tidy.vilok](../examples/text-tidy.vilok) | Text cleanup, split, join and search |
-| [try-basics.vilok](../examples/try-basics.vilok) | Approved `try` failure handling |
-| [control-flow-candidates.vilok](../examples/control-flow-candidates.vilok) | Candidate otherwise-if, repeat-until, empty text and count ranges |
-| [text-adventure.vilok](../examples/text-adventure.vilok) | Interactive choice and text comparison |
-| [contact-list.vilok](../examples/contact-list.vilok) | In-memory candidate records |
-| [unit-converter.vilok](../examples/unit-converter.vilok) | Decimal and percentage-style conversion |
-| [restaurant-billing.vilok](../examples/restaurant-billing.vilok) | Subtotal, tax and total |
-| [word-frequency.vilok](../examples/word-frequency.vilok) | Splitting and counting list values |
-| [todo-list.vilok](../examples/todo-list.vilok) | Adding, replacing and removing list items |
-| [payroll-demo.vilok](../examples/payroll-demo.vilok) | Fictional payroll records and deductions |
-| [interactive-calculator.vilok](../examples/interactive-calculator.vilok) | Candidate task composition and reusable arithmetic |
+| Example | Status | Demonstrates |
+| --- | --- | --- |
+| [decimal.vilok](../examples/decimal.vilok) | Stable | Exact decimals, multiplication, division and rounding |
+| [discount.vilok](../examples/discount.vilok) | Stable | Notes, arithmetic, comparisons and alternatives |
+| [expense-ledger.vilok](../examples/expense-ledger.vilok) | Candidate ([decisions](decisions.md)) | Expense summaries and list processing |
+| [inventory-calculator.vilok](../examples/inventory-calculator.vilok) | Candidate ([decisions](decisions.md)) | Records, quantities and inventory totals |
+| [list-basics.vilok](../examples/list-basics.vilok) | Candidate ([decisions](decisions.md)) | List creation and bounded mutation |
+| [list-search.vilok](../examples/list-search.vilok) | Candidate ([decisions](decisions.md)) | Search and membership expressions |
+| [menu-calculator.vilok](../examples/menu-calculator.vilok) | Candidate ([decisions](decisions.md)) | Reusable tasks and menu calculations |
+| [packing.vilok](../examples/packing.vilok) | Stable | Repeat input, text checks and totals |
+| [practice.vilok](../examples/practice.vilok) | Stable | Quiz rounds and answer feedback |
+| [price.vilok](../examples/price.vilok) | Stable | A basic calculation |
+| [quiz.vilok](../examples/quiz.vilok) | Stable | Interactive input and retry behavior |
+| [range-control.vilok](../examples/range-control.vilok) | Candidate ([decisions](decisions.md)) | Candidate ranges and membership |
+| [reading.vilok](../examples/reading.vilok) | Stable | Text and reading examples |
+| [record-basics.vilok](../examples/record-basics.vilok) | Candidate ([decisions](decisions.md)) | Candidate record creation and field updates |
+| [savings.vilok](../examples/savings.vilok) | Stable | Repeat input and savings totals |
+| [shopping.vilok](../examples/shopping.vilok) | Stable | Shopping totals and customer input |
+| [student-marks.vilok](../examples/student-marks.vilok) | Candidate ([decisions](decisions.md)) | Numeric list summaries and sorting |
+| [task-composition.vilok](../examples/task-composition.vilok) | Candidate ([decisions](decisions.md)) | Candidate task composition |
+| [task-list-calculator.vilok](../examples/task-list-calculator.vilok) | Candidate ([decisions](decisions.md)) | Candidate tasks with list inputs |
+| [text-tidy.vilok](../examples/text-tidy.vilok) | Stable | Text cleanup, split, join and search |
+| [try-basics.vilok](../examples/try-basics.vilok) | Stable ([specification](specification.md)) | Approved `try` failure handling |
+| [control-flow-candidates.vilok](../examples/control-flow-candidates.vilok) | Candidate ([decisions](decisions.md)) | Candidate otherwise-if, repeat-until, empty text and count ranges |
+| [text-adventure.vilok](../examples/text-adventure.vilok) | Stable | Interactive choice and text comparison |
+| [contact-list.vilok](../examples/contact-list.vilok) | Candidate ([decisions](decisions.md)) | In-memory candidate records |
+| [unit-converter.vilok](../examples/unit-converter.vilok) | Stable | Decimal and percentage-style conversion |
+| [restaurant-billing.vilok](../examples/restaurant-billing.vilok) | Stable | Subtotal, tax and total |
+| [word-frequency.vilok](../examples/word-frequency.vilok) | Candidate ([decisions](decisions.md)) | Splitting and counting list values |
+| [todo-list.vilok](../examples/todo-list.vilok) | Candidate ([decisions](decisions.md)) | Adding, replacing and removing list items |
+| [payroll-demo.vilok](../examples/payroll-demo.vilok) | Candidate ([decisions](decisions.md)) | Fictional payroll records and deductions |
+| [interactive-calculator.vilok](../examples/interactive-calculator.vilok) | Candidate ([decisions](decisions.md)) | Candidate task composition and reusable arithmetic |
