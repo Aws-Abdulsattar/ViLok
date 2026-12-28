@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use crate::choice_prototype::{ChoiceDef, ChoiceValue};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChooseError {
     pub message: String,
@@ -16,12 +18,6 @@ impl ChooseError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChoiceType {
-    pub name: String,
-    pub cases: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChooseBranch<'a> {
     pub case_name: &'a str,
     pub output: &'a str,
@@ -29,14 +25,14 @@ pub struct ChooseBranch<'a> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChooseBlock<'a> {
-    pub target_type: &'a ChoiceType,
+    pub target_type: &'a ChoiceDef,
     pub branches: Vec<ChooseBranch<'a>>,
     pub otherwise: Option<&'a str>,
 }
 
 impl<'a> ChooseBlock<'a> {
     pub fn check(&self) -> Result<(), ChooseError> {
-        let declared: BTreeSet<&str> = self.target_type.cases.iter().map(String::as_str).collect();
+        let declared: BTreeSet<&str> = self.target_type.labels.iter().map(String::as_str).collect();
 
         let mut seen = BTreeSet::new();
         for br in &self.branches {
@@ -72,18 +68,35 @@ impl<'a> ChooseBlock<'a> {
         Ok(())
     }
 
-    pub fn evaluate(&self, target_case: &str) -> Result<&'a str, ChooseError> {
+    pub fn evaluate(&self, value: &ChoiceValue) -> Result<&'a str, ChooseError> {
         self.check()?;
+
+        if value.choice_name != self.target_type.name {
+            return Err(ChooseError::new(format!(
+                "choice type mismatch: expected '{}', got '{}'",
+                self.target_type.name, value.choice_name
+            )));
+        }
+
+        if !self.target_type.labels.iter().any(|l| l == &value.label) {
+            return Err(ChooseError::new(format!(
+                "unknown runtime case '{}' for choice type '{}'",
+                value.label, self.target_type.name
+            )));
+        }
+
         for br in &self.branches {
-            if br.case_name == target_case {
+            if br.case_name == value.label {
                 return Ok(br.output);
             }
         }
+
         if let Some(fallback) = self.otherwise {
             Ok(fallback)
         } else {
             Err(ChooseError::new(format!(
-                "unknown runtime case '{target_case}'"
+                "unmatched runtime case '{}' for choice type '{}'",
+                value.label, self.target_type.name
             )))
         }
     }
