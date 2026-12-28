@@ -18,8 +18,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Verify opt-in BigDecimal source candidate
+        run: cargo test --locked --features candidate-big-decimal --test big_decimal_source
       - name: Exercise opt-in fixed-collection CLI and bounds
         run: cargo test --locked --features candidate-fixed-collections --test fixed_collections_source
+      - name: Exercise both candidate features together
+        run: cargo test --locked --all-features --test big_decimal_source
       - run: cargo fmt --manifest-path proofs/read-only-capability/Cargo.toml --check
       - run: cargo clippy --manifest-path proofs/read-only-capability/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path proofs/read-only-capability/Cargo.toml --locked

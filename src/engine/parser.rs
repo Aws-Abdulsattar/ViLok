@@ -359,7 +359,7 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
 fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
     match names.get(name) {
         Some(Kind::List(kind)) => Ok(*kind),
-        Some(Kind::Text | Kind::Number | Kind::Boolean) => Err(format!(
+        Some(Kind::Text | Kind::Number | Kind::BigDecimal | Kind::Boolean) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
         )),
         Some(Kind::Fixed(_)) => Err(format!(
@@ -379,7 +379,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         Kind::Text => Some(ElementKind::Text),
         Kind::Number => Some(ElementKind::Decimal),
         Kind::Boolean => Some(ElementKind::Boolean),
-        Kind::Fixed(_) | Kind::List(_) | Kind::Record => None,
+        Kind::Fixed(_) | Kind::List(_) | Kind::Record | Kind::BigDecimal => None,
     }
 }
 
@@ -408,6 +408,7 @@ fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Text => "text",
         Kind::Number => "numbers",
+        Kind::BigDecimal => "big decimals",
         Kind::Boolean => "yes or no values",
         Kind::List(_) => "lists",
         Kind::Fixed(kind) => kind.description(),
@@ -419,6 +420,7 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
     match kind {
         Kind::Text => "text",
         Kind::Number => "a number",
+        Kind::BigDecimal => "a big decimal",
         Kind::Boolean => "a yes/no value",
         Kind::List(_) => "a list",
         Kind::Fixed(kind) => kind.description(),
@@ -589,6 +591,52 @@ fn parse_part<'a>(
         Err("Expected a value before '-'. For a negative number, write -3 with no space.".into())
     } else if matches!(token, "+" | "*" | "/" | "with") {
         Err("Expected a value before the sign.".into())
+    } else if cfg!(feature = "candidate-big-decimal")
+        && token == "big"
+        && parts.get(*pos + 1) == Some(&"decimal")
+    {
+        *pos += 2;
+        let (part, kind) = parse_part(parts, pos, names, depth + 1)?;
+        if kind != Kind::Text {
+            return Err("Use text after 'big decimal', like 'big decimal \"1.25\"'.".into());
+        }
+        Ok((Expression::BigFromText(Box::new(part)), Kind::BigDecimal))
+    } else if cfg!(feature = "candidate-big-decimal")
+        && token == "divide"
+        && parts
+            .get(*pos + 1)
+            .is_some_and(|t| !matches!(*t, "+" | "-" | "*" | "/" | "with" | ")" | "by" | "to"))
+    {
+        *pos += 1;
+        let (a, ak) = parse_part(parts, pos, names, depth + 1)?;
+        if parts.get(*pos) != Some(&"by") {
+            return Err("Use 'divide a by b to 3 decimal places'.".into());
+        }
+        *pos += 1;
+        let (b, bk) = parse_part(parts, pos, names, depth + 1)?;
+        if ak != Kind::BigDecimal || bk != Kind::BigDecimal {
+            return Err("Explicit-precision division needs two big decimals.".into());
+        }
+        if parts.get(*pos) != Some(&"to")
+            || parts.get(*pos + 2..*pos + 4) != Some(&["decimal", "places"])
+        {
+            return Err(
+                "Choose a whole number of decimal places, like 'to 3 decimal places'.".into(),
+            );
+        }
+        let places = parts
+            .get(*pos + 1)
+            .filter(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|p| *p <= BigLimits::default().places)
+            .ok_or_else(|| {
+                "The requested precision is outside the host's decimal place limit.".to_string()
+            })?;
+        *pos += 4;
+        Ok((
+            Expression::BigDivide(Box::new(a), Box::new(b), places),
+            Kind::BigDecimal,
+        ))
     } else if token == "type" && parts.get(*pos + 1) == Some(&"of") {
         *pos += 2;
         let Some(&value) = parts.get(*pos) else {
@@ -706,7 +754,7 @@ fn parse_part<'a>(
         if token == "text" && kind == Kind::Boolean {
             return Ok((Expression::TextFromBoolean(Box::new(value)), Kind::Text));
         }
-        if token == "text" && kind != Kind::Number {
+        if token == "text" && !matches!(kind, Kind::Number | Kind::BigDecimal) {
             return Err("'text from' needs a number, like 'text from price'.".into());
         }
         if convert_to_boolean {
@@ -1540,7 +1588,18 @@ fn parse_expr<'a>(
             }
             *pos += 1;
             let (next_expr, next_kind) = parse_part(parts, pos, names, depth)?;
-            if sign != Sign::With && (first_kind != Kind::Number || next_kind != Kind::Number) {
+            if sign != Sign::With
+                && (first_kind == Kind::BigDecimal || next_kind == Kind::BigDecimal)
+            {
+                if first_kind != next_kind {
+                    return Err("Use two big decimals; Number is not implicitly promoted.".into());
+                }
+                if sign == Sign::Div {
+                    return Err("Big decimal division needs explicit precision: divide a by b to 3 decimal places.".into());
+                }
+            } else if sign != Sign::With
+                && (first_kind != Kind::Number || next_kind != Kind::Number)
+            {
                 return Err(
                     "Only numbers can be used with +, -, or *. Use 'with' to join text.".into(),
                 );
@@ -1551,6 +1610,9 @@ fn parse_expr<'a>(
         match active_sign {
             None => Ok((items.pop().unwrap(), first_kind)),
             Some(Sign::With) => Ok((Expression::Chain(Sign::With, items), Kind::Text)),
+            Some(sign) if first_kind == Kind::BigDecimal => {
+                Ok((Expression::BigChain(sign, items), Kind::BigDecimal))
+            }
             Some(sign) => Ok((Expression::Chain(sign, items), Kind::Number)),
         }
     }
@@ -1938,7 +2000,7 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
             | ComparisonOp::LessThan
             | ComparisonOp::AtLeast
             | ComparisonOp::AtMost
-    ) && left_kind != Kind::Number
+    ) && !matches!(left_kind, Kind::Number | Kind::BigDecimal)
     {
         return Err(
             "Only numbers can be more or less than each other. Use 'is' or 'is not' for text or yes/no values."
@@ -1982,6 +2044,9 @@ fn parse_condition<'a>(tokens: &[&'a str], names: &Names) -> Result<Condition<'a
         let right_tokens = &tokens[is_index + 1..];
 
         let checked_kind = match right_tokens {
+            ["a", "big", "decimal"] if cfg!(feature = "candidate-big-decimal") => {
+                Some(Kind::BigDecimal)
+            }
             ["a", "number"] => Some(Kind::Number),
             ["text"] => Some(Kind::Text),
             ["a", "boolean"] | ["boolean"] => Some(Kind::Boolean),
@@ -3061,7 +3126,7 @@ impl<'a> Parser<'a> {
                         Kind::Text => ElementKind::Text,
                         Kind::Number => ElementKind::Decimal,
                         Kind::Boolean => ElementKind::Boolean,
-                        Kind::Fixed(_) | Kind::List(_) | Kind::Record => {
+                        Kind::Fixed(_) | Kind::List(_) | Kind::Record | Kind::BigDecimal => {
                             return Err("Only scalar lists can be mapped yet.".into());
                         }
                     };
@@ -3107,7 +3172,7 @@ impl<'a> Parser<'a> {
                         Kind::Text => ElementKind::Text,
                         Kind::Number => ElementKind::Decimal,
                         Kind::Boolean => ElementKind::Boolean,
-                        Kind::Fixed(_) | Kind::List(_) | Kind::Record => {
+                        Kind::Fixed(_) | Kind::List(_) | Kind::Record | Kind::BigDecimal => {
                             return Err("Only scalar lists can be filtered yet.".into());
                         }
                     };
