@@ -28,6 +28,7 @@ The isolated Rust prototype uses row-major storage. Row and column indexes are o
 - A cell write first checks its row, column and the new value, then changes one element. A failed write leaves the matrix unchanged.
 - Reading a whole row returns a cloned vector, not a mutable alias into matrix storage.
 - Display is deterministic: rows are shown in one-based row order, with exact decimal values.
+- The matrix is not a fixed array: fixed arrays retain one declared scalar kind, while matrices deliberately require exact numeric elements and use two dimensions.
 
 ## Worked example
 
