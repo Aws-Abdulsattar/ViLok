@@ -3,6 +3,7 @@ mod dictionary;
 mod nested;
 mod parser;
 mod queue;
+mod set;
 mod table;
 mod tuple;
 use crate::big_decimal_prototype::{BigDecimal, Limits as BigLimits};
@@ -34,6 +35,7 @@ enum Kind {
     Dictionary(ElementKind),
     Table,
     Tuple(tuple::Shape),
+    Set(ElementKind),
     Record,
 }
 
@@ -52,6 +54,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
         Kind::Dictionary(_) => "dictionary",
         Kind::Table => "table",
         Kind::Tuple(_) => "tuple",
+        Kind::Set(_) => "set",
         Kind::Record => "record",
     }
 }
@@ -70,6 +73,7 @@ enum Value {
     Dictionary(Rc<RefCell<dictionary::Dictionary>>),
     Table(Rc<RefCell<table::Table>>),
     Tuple(Rc<tuple::Tuple>),
+    Set(Rc<RefCell<set::OrderedSet>>),
 }
 
 impl Value {
@@ -90,6 +94,7 @@ impl Value {
             Self::Dictionary(v) => Kind::Dictionary(v.borrow().kind),
             Self::Table(_) => Kind::Table,
             Self::Tuple(v) => Kind::Tuple(v.shape),
+            Self::Set(v) => Kind::Set(v.borrow().kind),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -119,6 +124,7 @@ impl Value {
             Self::Tuple(value) => value
                 .display(limit, &budget.lists)
                 .map_err(|fault| fault.why),
+            Self::Set(_) => Err("Show a set directly or read its size.".into()),
             Self::Dictionary(_) => {
                 Err("Read a key or a list of keys before using a dictionary as a value.".into())
             }
@@ -191,6 +197,8 @@ enum Expression<'a> {
     FixedExtent(&'a str, bool),
     TableCell(&'a str, &'a str, Box<Term<'a>>),
     TableRows(&'a str),
+    SetSize(&'a str),
+    SetDisplay(&'a str),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
     ListEnd(&'a str, bool),
@@ -316,6 +324,9 @@ enum Action<'a> {
     TableUpdate(&'a str, &'a str, Box<(Term<'a>, Expression<'a>)>),
     TableRemove(&'a str, Term<'a>),
     TupleUnpack(&'a str, Vec<&'a str>),
+    SetCreate(&'a str, ElementKind),
+    SetAdd(&'a str, Box<Expression<'a>>),
+    SetRemove(&'a str, Box<Expression<'a>>),
     Keep(&'a str, Expression<'a>),
     RecordCreate(&'a str, Vec<RecordEntry<'a>>),
     RecordSet(&'a str, &'a str, Expression<'a>),
@@ -747,6 +758,14 @@ impl Expression<'_> {
                 let offset = fixed.offset(position, values)?;
                 fixed.read(offset, &list_budget.lists)
             }
+            Self::SetSize(name) => Ok(Value::Number(Decimal::from(
+                set::lookup(values, name)?.borrow().len() as i64,
+            ))),
+            Self::SetDisplay(name) => Ok(Value::Text(Rc::from(
+                set::lookup(values, name)?
+                    .borrow()
+                    .display(value_limit, &list_budget.lists)?,
+            ))),
             Self::FixedExtent(name, columns) => {
                 let fixed = fixed::lookup(values, name)?.borrow();
                 let n = if *columns { fixed.columns } else { fixed.first };
@@ -1556,6 +1575,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Nested(_) => Err("An ordinary list cannot hold nested collections.".into()),
         Value::Table(_) => Err("An ordinary list cannot hold a table.".into()),
         Value::Tuple(_) => Err("An ordinary list cannot hold a tuple.".into()),
+        Value::Set(_) => Err("An ordinary list cannot hold a set.".into()),
         Value::Dictionary(_) => Err("An ordinary list cannot hold a dictionary.".into()),
         Value::Queue(_) => Err("An ordinary list cannot hold a queue.".into()),
         Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
@@ -1583,6 +1603,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         | Value::Nested(_)
         | Value::Table(_)
         | Value::Tuple(_)
+        | Value::Set(_)
         | Value::Dictionary(_)
         | Value::Queue(_)
         | Value::Fixed(_)
@@ -1718,6 +1739,7 @@ impl Condition<'_> {
             Self::In(value, target) => {
                 let value = value.evaluate(values, value_limit, list_budget)?;
                 match values.get(target) {
+                    Some(Value::Set(set)) => set.borrow().contains(value, &list_budget.lists),
                     Some(Value::List(list)) => {
                         let item = list_element(value).map_err(Fault::from)?;
                         Ok(list.borrow().contains(&item))
@@ -2596,6 +2618,24 @@ impl<'a> Run<'a, '_> {
                 // All slots exist and are checked; replacement requires no allocation.
                 for (target, field) in targets.iter().zip(&tuple.fields) {
                     *self.values.get_mut(target).expect("preflighted target") = field.clone();
+                }
+            }
+            Action::SetCreate(name, kind) => {
+                self.set_value(
+                    name,
+                    Value::Set(Rc::new(RefCell::new(set::OrderedSet::new(*kind)))),
+                )
+                .map_err(|why| fail(why.into()))?;
+            }
+            Action::SetAdd(name, expression) | Action::SetRemove(name, expression) => {
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let mut set = set::lookup(&self.values, name).map_err(fail)?.borrow_mut();
+                if matches!(action, Action::SetAdd(..)) {
+                    set.add(value, &self.list_budget.lists).map_err(fail)?;
+                } else {
+                    set.remove(value, &self.list_budget.lists).map_err(fail)?;
                 }
             }
             Action::DictionaryCreate(name, kind) => {

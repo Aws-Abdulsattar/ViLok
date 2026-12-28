@@ -8,9 +8,9 @@ license = "GPL-3.0-or-later"
 [dependencies]
 
 [features]
-# Approved Dec 29: normal builds enable these six. Existing feature names are
+# Approved Dec 29: normal builds enable these seven. Existing feature names are
 # retained for downstream compatibility; --no-default-features opts out.
-default = ["candidate-big-decimal", "candidate-fixed-collections", "candidate-nested-collections", "candidate-dictionaries", "candidate-tables", "candidate-tuples"]
+default = ["candidate-big-decimal", "candidate-fixed-collections", "candidate-nested-collections", "candidate-dictionaries", "candidate-tables", "candidate-tuples", "candidate-sets"]
 candidate-big-decimal = []
 candidate-fixed-collections = []
 candidate-nested-collections = []
@@ -23,3 +23,5 @@ candidate-tables = []
 
 # Approved fixed heterogeneous tuple source.
 candidate-tuples = []
+# Approved scalar ordered sets; explicit compatibility opt-out remains.
+candidate-sets = []

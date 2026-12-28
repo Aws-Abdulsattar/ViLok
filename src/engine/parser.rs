@@ -354,6 +354,9 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
     if matches!(kind, Kind::Table) {
         return Err("Select a table cell or row count; a table cannot be copied or passed.".into());
     }
+    if matches!(kind, Kind::Set(_)) {
+        return Err("A set cannot be copied or passed; show it directly or read its size.".into());
+    }
     if matches!(kind, Kind::Dictionary(_)) {
         return Err(
             "Read a key before using a dictionary as a value; dictionaries cannot be copied."
@@ -382,6 +385,7 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         )),
         Some(Kind::Table) => Err("A table is not an ordinary list.".into()),
         Some(Kind::Tuple(_)) => Err("A tuple is not an ordinary list.".into()),
+        Some(Kind::Set(_)) => Err("A set is not an ordinary list.".into()),
         Some(Kind::Dictionary(_)) => Err("A dictionary is not an ordinary list.".into()),
         Some(Kind::Queue(_)) => Err("A queue is not an ordinary list.".into()),
         Some(Kind::Nested(_)) => {
@@ -408,6 +412,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         | Kind::Dictionary(_)
         | Kind::Table
         | Kind::Tuple(_)
+        | Kind::Set(_)
         | Kind::Nested(_)
         | Kind::Fixed(_)
         | Kind::List(_)
@@ -450,6 +455,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Dictionary(_) => "a dictionary",
         Kind::Table => "a table",
         Kind::Tuple(_) => "a tuple",
+        Kind::Set(_) => "a set",
         Kind::Record => "records",
     }
 }
@@ -467,6 +473,7 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::Dictionary(_) => "a dictionary",
         Kind::Table => "a table",
         Kind::Tuple(_) => "a tuple",
+        Kind::Set(_) => "a set",
         Kind::Record => "a record",
     }
 }
@@ -728,6 +735,13 @@ fn parse_collection_part<'a>(
             .ok_or_else(|| "The tuple has no such position; positions start at one.".to_string())?;
         *pos += 4;
         return Ok(Some((Expression::TupleGet(name, one.0), one.1)));
+    }
+    if cfg!(feature = "candidate-sets")
+        && let ["size", "of", name, ..] = &parts[*pos..]
+        && matches!(names.get(name), Some(Kind::Set(_)))
+    {
+        *pos += 3;
+        return Ok(Some((Expression::SetSize(name), Kind::Number)));
     }
     if NESTED_CANDIDATE {
         match &parts[*pos..] {
@@ -2524,6 +2538,14 @@ fn parse_condition<'a>(tokens: &[&'a str], names: &Names) -> Result<Condition<'a
             let (value, value_kind) = expression(left_tokens, names)?;
             let target = target_tokens[0];
             match names.get(target) {
+                Some(Kind::Set(element_kind)) if cfg!(feature = "candidate-sets") => {
+                    if value_kind != source_kind_for_element(*element_kind) {
+                        return Err(
+                            "The membership value must match the set's declared scalar kind."
+                                .into(),
+                        );
+                    }
+                }
                 Some(Kind::List(element_kind)) => {
                     let element_kind = source_kind_for_element(*element_kind);
                     if value_kind != element_kind {
@@ -3429,6 +3451,51 @@ impl<'a> Parser<'a> {
     }
 
     #[inline(never)]
+    fn parse_set_action(
+        &mut self,
+        _line: usize,
+        tokens: &[&'a str],
+        names: &mut Names<'a>,
+        _depth: usize,
+    ) -> Result<Action<'a>, String> {
+        match tokens {
+            ["set", name, "to", "an", "empty", "set", "of", kind] => {
+                let kind = match *kind {
+                    "text" => ElementKind::Text,
+                    "number" => ElementKind::Decimal,
+                    "boolean" => ElementKind::Boolean,
+                    _ => return Err("Choose text, number or boolean for a set.".into()),
+                };
+                if names.contains_key(name) {
+                    return Err("Choose a fresh name for this set.".into());
+                }
+                define(names, name, Kind::Set(kind))?;
+                Ok(Action::SetCreate(name, kind))
+            }
+            ["add", parts @ .., "to", name] | ["remove", parts @ .., "from", name] => {
+                self.reject_constant(names, name)?;
+                let Some(Kind::Set(kind)) = names.get(name) else {
+                    return Err("Expected a typed set.".into());
+                };
+                let (value, actual) = expression(parts, names)?;
+                if actual != source_kind_for_element(*kind) {
+                    return Err("The value must match the set's declared scalar kind.".into());
+                }
+                if tokens[0] == "add" {
+                    Ok(Action::SetAdd(name, Box::new(value)))
+                } else {
+                    Ok(Action::SetRemove(name, Box::new(value)))
+                }
+            }
+            ["show", name] => Ok(Action::Show(Expression::SetDisplay(name))),
+            _ => Err(
+                "Use 'add value to set_name', 'remove value from set_name' or 'show set_name'."
+                    .into(),
+            ),
+        }
+    }
+
+    #[inline(never)]
     fn parse_tuple_unpack(
         &mut self,
         _line: usize,
@@ -4184,6 +4251,7 @@ impl<'a> Parser<'a> {
                     | Kind::Dictionary(_)
                     | Kind::Table
                     | Kind::Tuple(_)
+                    | Kind::Set(_)
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -4238,6 +4306,7 @@ impl<'a> Parser<'a> {
                     | Kind::Dictionary(_)
                     | Kind::Table
                     | Kind::Tuple(_)
+                    | Kind::Set(_)
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -4641,6 +4710,17 @@ impl<'a> Parser<'a> {
                 }
                 ["set", _, ",", .., "from", _] if cfg!(feature = "candidate-tuples") => {
                     Self::parse_tuple_unpack
+                }
+                ["set", _, "to", "an", "empty", "set", "of", ..]
+                    if cfg!(feature = "candidate-sets") =>
+                {
+                    Self::parse_set_action
+                }
+                ["add", .., "to", name] | ["remove", .., "from", name] | ["show", name]
+                    if cfg!(feature = "candidate-sets")
+                        && matches!(names.get(name), Some(Kind::Set(_))) =>
+                {
+                    Self::parse_set_action
                 }
                 ["set", _, "to", "an", "empty", "dictionary", "of", ..]
                 | ["set", "key", _, "of", _, "to", ..]

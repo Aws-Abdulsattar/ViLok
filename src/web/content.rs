@@ -144,6 +144,17 @@ show groceries"#,
         default_input: "",
         code: include_str!("../../docs/design/tuple-source.vilok"),
     },
+    #[cfg(feature = "candidate-sets")]
+    Example {
+        id: "ordered-set",
+        category: "Practical examples",
+        title: "Unique visited places",
+        difficulty: "Intermediate",
+        description: "Keep unique places, check membership and preserve insertion order.",
+        expected: "Prints 2, found and a set with Chittagong then Dhaka.",
+        default_input: "",
+        code: include_str!("../../docs/design/sets-source.vilok"),
+    },
     #[cfg(feature = "candidate-dictionaries")]
     Example {
         id: "dictionary",
@@ -516,6 +527,7 @@ Rules:
 - In ordinary builds: set prices to an empty dictionary of number; set key "Coffee" of prices to 250; set price to value of key "Coffee" in prices; set names to keys of prices; set count to number of keys in prices; remove key "Coffee" from prices. Use one scalar kind and exact text keys; never copy the whole dictionary.
 - In ordinary builds: set expenses to table; column item as text; column amount as number; end table (each on its own line). Add row values separated by commas: add row "Coffee", 250 to expenses; show cell amount of row 1 of expenses; set cell amount of row 1 of expenses to 275; show rows of expenses; remove row 1 from expenses. Columns are fixed scalar kinds and rows start at one.
 - In ordinary builds: set dimensions to tuple of 12, 8, "cm"; show position 2 of dimensions; declare width, height and unit first, then set width, height, unit from dimensions. Tasks may give back tuple of amount, "kg"; all return paths keep the same ordered scalar kinds.
+- In ordinary builds: set visited to an empty set of text; add "Dhaka" to visited; remove "Dhaka" from visited; show size of visited; show visited; if "Dhaka" is in visited (with end if). Duplicates and absent removals are no-ops.
 - No file, network, shell or secret access; no recursion or unapproved features. If a task requires them, explain the limitation.
 
 Task: [Describe your program here]"#;

@@ -363,3 +363,7 @@ Declare a new result with `set rotated to transpose of grid`, `set totals to lef
 ## Approved fixed tuples
 
 A tuple is created with `tuple of 12, 8, "cm"`; each of two to eight ordered fields is a scalar literal or scalar name (text, Number or boolean). Read with `position 2 of dimensions` using a one-based whole-number literal. `set width, height, unit from dimensions` assigns distinct already-declared mutable scalar slots of the same ordered kinds; validation and work preflight happen before any assignment. Tuple values are immutable and exact. Tuple tasks may use `give back tuple of amount, "kg"`; all checked return paths must agree in arity and ordered kinds. Shared storage and work limits apply. [Design](design/bounded-tuples.md).
+
+## Approved scalar ordered sets
+
+Use `set visited to an empty set of text` (or number/boolean), `add "Dhaka" to visited`, `remove "Dhaka" from visited`, `show size of visited`, `show visited` and `if "Dhaka" is in visited`. Exact equality, insertion order, duplicate insertion and absent deletion no-op. The whole set cannot be copied or passed. Shared work and storage limits terminate the run. See [set design](sets.md).

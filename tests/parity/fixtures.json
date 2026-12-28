@@ -274,5 +274,15 @@
       "positive whole-number literal",
       "No steps ran"
     ]
+  },
+  {
+    "name": "approved_ordered_sets",
+    "mode": "run",
+    "source": "set visited to an empty set of text\nadd \"Dhaka\" to visited\nadd \"Dhaka\" to visited\nadd \"Chittagong\" to visited\nremove \"Missing\" from visited\nshow size of visited\nif \"Dhaka\" is in visited\n    show \"found\"\nend if\nremove \"Dhaka\" from visited\nadd \"Dhaka\" to visited\nshow visited\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "2\nfound\nset of text [\"Chittagong\", \"Dhaka\"]"
+    ]
   }
 ]

@@ -193,6 +193,11 @@ show moved
 - Decision: Sajid approved `set dimensions to tuple of 12, 8, "cm"`, `show position 2 of dimensions`, `set width, height, unit from dimensions`, and `give back tuple of amount, "kg"`. Two to eight scalar fields, fixed ordered shape, one-based literal access, 1,024 summed UTF-8 bytes. Every return path of a tuple task uses the same shape. Unpack assigns distinct existing mutable scalar slots atomically after validation; stored values are immutable.
 - Compatibility: Default `candidate-tuples` feature; explicit legacy opt-out, no implicit conversion, nested fields or mutable aliases. No host permissions. [Design and example](design/bounded-tuples.md).
 
+### Scalar ordered sets
+
+- Date: 2026-12-29
+- Decision: Sajid approved `set visited to an empty set of text`, `add "Dhaka" to visited`, `remove "Dhaka" from visited`, `show size of visited`, `show visited` and `if "Dhaka" is in visited`. Choose one scalar kind: text, ordinary exact Number or boolean. Preserve exact UTF-8 identity and insertion order. Duplicate insertion and missing removal are no-ops. Shared collection bounds and work accounting apply; resource failures are fatal. No whole-set aliasing, nesting or algebra. Normal builds enable `candidate-sets`; explicit legacy opt-out remains. [Source design](sets.md).
+
 ## Open questions
 
 - Additional list-derived operations and task collection signatures not covered by the core decision remain proposals, as do optional values, list-of-record kinds and modules.

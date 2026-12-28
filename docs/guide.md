@@ -105,6 +105,21 @@ show unit
 
 A tuple has two to eight fixed scalar positions. The position number must be a literal; unpack uses existing, distinct targets of matching kinds. A task can return a tuple with `give back tuple of amount, "kg"`. [Runnable example](design/tuple-source.vilok).
 
+## Keep unique values in a set
+
+```vilok
+set visited to an empty set of text
+add "Dhaka" to visited
+add "Dhaka" to visited
+show size of visited
+if "Dhaka" is in visited
+    show visited
+end if
+remove "Dhaka" from visited
+```
+
+Choose text, number or boolean. Sets preserve insertion order, ignore duplicates and treat missing removals as no-ops. [Set details](sets.md).
+
 ## Build a reusable report
 
 ```text
