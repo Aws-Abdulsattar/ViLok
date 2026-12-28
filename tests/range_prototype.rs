@@ -55,6 +55,10 @@ fn constant_space_slicing_preserves_descriptor_semantics() {
     let r = BoundedRange::new(10, 100, 10, BoundKind::Inclusive, lim()).unwrap();
     let s = r.slice(3, 4, lim()).unwrap();
     assert_eq!(s.len(), 4);
+    assert_eq!(s.start(), 30);
+    assert_eq!(s.stop(), 60);
+    assert_eq!(s.step(), 10);
+    assert_eq!(s.bound(), BoundKind::Inclusive);
     assert_eq!(s.item(1, lim()).unwrap(), 30);
     assert_eq!(s.item(4, lim()).unwrap(), 60);
     assert_eq!(
