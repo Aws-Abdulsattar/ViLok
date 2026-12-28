@@ -1,4 +1,5 @@
 mod parser;
+mod statistics;
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
@@ -132,6 +133,7 @@ enum Expression<'a> {
     ListMinimum(&'a str),
     ListMaximum(&'a str),
     ListAverage(&'a str),
+    ListStatistic(&'a str, statistics::Statistic<'a>),
     RecordField(&'a str, &'a str),
     RecordFields(&'a str),
     Absolute(Box<Expression<'a>>),
@@ -713,6 +715,7 @@ impl Expression<'_> {
                     .map(Value::Number)
                     .ok_or_else(|| Fault::skippable("This list is empty, so there is no maximum."))
             }
+            Self::ListStatistic(name, operation) => statistics::evaluate(values, name, operation),
             Self::ListAverage(name) => {
                 let elements = snapshot_list(values, name)?;
                 if elements.is_empty() {

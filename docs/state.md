@@ -2,6 +2,8 @@
 
 Last checked on 2026-12-26 against the 0.3 integration branch. Replace old facts when the project changes.
 
+For the current candidate grammar and prototype integration order, see the [maintainer decision table](design/core-candidates.md). A candidate is not an approved language feature.
+
 ## Shared work
 
 Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and linked issues for current assignments and handoffs. Follow [CONTRIBUTING.md](../CONTRIBUTING.md) and [AGENTS.md](../AGENTS.md). The latest issue comment and pull request track ongoing work.

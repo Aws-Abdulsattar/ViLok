@@ -1,0 +1,6 @@
+note Candidate statistics: how far apart are the response times?
+set times to list of 8, 14, 3, 5
+show "Median:" with median of times
+show "90th percentile:" with percentile 90 of times
+show "Spread:" with spread of times
+show "Original order:" with times

@@ -1011,6 +1011,47 @@ fn parse_part<'a>(
         };
         *pos += 1;
         Ok((expression, Kind::Number))
+    } else if token == "percentile" && parts.get(*pos + 2) == Some(&"of") {
+        let Some([_, rank, "of", name]) = parts.get(*pos..=*pos + 3) else {
+            return Err("Write 'percentile 90 of scores' with a numeric list.".into());
+        };
+        let (rank, kind) = term(rank, names)?;
+        if kind != Kind::Number {
+            return Err("The percentile must be a whole number from 0 through 100.".into());
+        }
+        if !matches!(
+            list_kind(name, names)?,
+            ElementKind::Number | ElementKind::Decimal
+        ) {
+            return Err("Percentiles work only on numeric lists.".into());
+        }
+        *pos += 4;
+        Ok((
+            Expression::ListStatistic(name, statistics::Statistic::Percentile(rank)),
+            Kind::Number,
+        ))
+    } else if matches!(token, "median" | "spread")
+        && parts.get(*pos + 1) == Some(&"of")
+        && !parts
+            .get(*pos + 2)
+            .is_some_and(|name| names.get(name) == Some(&Kind::Record))
+    {
+        let name = *parts
+            .get(*pos + 2)
+            .ok_or_else(|| format!("Add a numeric list after '{token} of'."))?;
+        if !matches!(
+            list_kind(name, names)?,
+            ElementKind::Number | ElementKind::Decimal
+        ) {
+            return Err(format!("'{token} of' works only on numeric lists."));
+        }
+        *pos += 3;
+        let operation = if token == "median" {
+            statistics::Statistic::Median
+        } else {
+            statistics::Statistic::Spread
+        };
+        Ok((Expression::ListStatistic(name, operation), Kind::Number))
     } else if matches!(token, "sum" | "minimum" | "maximum" | "average")
         && parts.get(*pos + 1) == Some(&"of")
     {

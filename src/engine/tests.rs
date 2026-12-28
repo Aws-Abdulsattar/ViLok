@@ -1,5 +1,146 @@
 use super::*;
 
+#[test]
+fn rank_statistics_are_pure_and_preserve_existing_field_and_variable_names() {
+    let source = r#"set scores to list of 8, -1.25, 8, 3.5
+set percentile to 75
+set summary to record
+median: 123
+spread: 7
+end record
+show median of summary
+show spread of summary
+show percentile percentile of scores
+show median of scores
+show spread of scores
+show percentile 0 of scores
+show percentile 100 of scores
+show scores"#;
+    assert_eq!(
+        run(source, ""),
+        "123\n7\n8\n5.75\n9.25\n-1.25\n8\n8, -1.25, 8, 3.5\n"
+    );
+}
+
+#[test]
+fn median_rounds_once_at_extremes_and_handles_equal_and_odd_lists() {
+    for (items, expected) in [
+        (
+            "9223372036854775807, 9223372036854775805",
+            "9223372036854775806",
+        ),
+        ("-9223372036854775808, 9223372036854775807", "-0.5"),
+        ("0, -0.0000000001", "-0.0000000001"),
+        ("0, 0.0000000001", "0.0000000001"),
+        ("1.125, 1.125, 1.125", "1.125"),
+        ("-0.000000000000000007", "-0.000000000000000007"),
+    ] {
+        assert_eq!(
+            run(
+                &format!("set data to list of {items}\nshow median of data"),
+                ""
+            ),
+            format!("{expected}\n")
+        );
+    }
+}
+
+#[test]
+fn statistics_type_check_and_data_failures() {
+    rejects(
+        "set data to list of \"no\"\nshow median of data",
+        "only on numeric lists",
+    );
+    rejects(
+        "set data to list of 1\nshow percentile \"ten\" of data",
+        "whole number",
+    );
+    for expr in ["median of data", "spread of data", "percentile 75 of data"] {
+        assert_eq!(
+            run(
+                &format!(
+                    "set data to list of 1\nremove item 1 from data\ntry\nshow {expr}\notherwise\nshow \"empty\"\nend try"
+                ),
+                ""
+            ),
+            "empty\n"
+        );
+    }
+    for rank in ["-1", "101", "50.5"] {
+        assert_eq!(
+            run(
+                &format!(
+                    "set data to list of 1, 3\ntry\nshow percentile {rank} of data\notherwise\nshow \"invalid\"\nend try"
+                ),
+                ""
+            ),
+            "invalid\n"
+        );
+    }
+    assert_eq!(
+        run(
+            "set data to list of -9223372036854775808, 9223372036854775807\ntry\nshow spread of data\notherwise\nshow \"overflow\"\nend try",
+            ""
+        ),
+        "overflow\n"
+    );
+}
+
+#[test]
+fn nearest_rank_agrees_with_a_sorted_reference_for_all_percentiles() {
+    for values in [
+        vec![7],
+        vec![3, 1],
+        vec![2, -4, 2, -3, 0, 2, 1, 8],
+        (0..117).map(|i| (i * 79) % 23 - 11).collect(),
+    ] {
+        let mut sorted = values.clone();
+        sorted.sort_unstable();
+        let mut src = format!(
+            "set data to list of {}\n",
+            values
+                .iter()
+                .map(i32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        let mut expected = String::new();
+        for p in 0usize..=100 {
+            src.push_str(&format!("show percentile {p} of data\n"));
+            expected.push_str(&format!(
+                "{}\n",
+                sorted[(p * sorted.len()).div_ceil(100).saturating_sub(1)]
+            ));
+        }
+        assert_eq!(run(&src, ""), expected);
+    }
+}
+
+#[test]
+fn statistics_share_visits_and_stop_without_mutation_or_catchable_budget_errors() {
+    use crate::list::RunLimits;
+    let budget = RunBudget::with_limits(RunLimits {
+        max_iterations: 5,
+        ..RunLimits::default()
+    });
+    let mut list = List::new_typed(ElementKind::Number, ListLimits::default(), &budget);
+    for n in [3, 1, 2] {
+        list.add(ListElement::number(n)).unwrap();
+    }
+    let mut values = Values::new();
+    values.insert("data", Value::List(Rc::new(RefCell::new(list))));
+    let first = statistics::evaluate(&values, "data", &statistics::Statistic::Spread).unwrap();
+    assert!(matches!(first, Value::Number(n) if n == Decimal::from(2)));
+    let error = statistics::evaluate(&values, "data", &statistics::Statistic::Median).unwrap_err();
+    assert!(!error.skippable);
+    assert_eq!(budget.steps(), 5);
+    assert_eq!(budget.live_elements(), 3);
+    let Value::List(list) = &values["data"] else {
+        unreachable!()
+    };
+    assert_eq!(list.borrow().get(0).unwrap().as_number(), Some(3));
+}
+
 fn run(source: &str, input: &str) -> String {
     let mut out = Vec::new();
     check(source)

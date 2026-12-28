@@ -20,6 +20,7 @@ interpreter but not yet approved as stable language behavior.
 | [range-control.vilok](../examples/range-control.vilok) | Candidate ([decisions](decisions.md)) | Candidate ranges and membership |
 | [reading.vilok](../examples/reading.vilok) | Stable | Text and reading examples |
 | [record-basics.vilok](../examples/record-basics.vilok) | Candidate ([decisions](decisions.md)) | Candidate record creation and field updates |
+| [response-times.vilok](../examples/response-times.vilok) | Candidate ([semantics](stats-library.md)) | Median, percentile and spread without changing the input |
 | [savings.vilok](../examples/savings.vilok) | Stable | Repeat input and savings totals |
 | [shopping.vilok](../examples/shopping.vilok) | Stable | Shopping totals and customer input |
 | [student-marks.vilok](../examples/student-marks.vilok) | Candidate ([decisions](decisions.md)) | Numeric list summaries and sorting |
