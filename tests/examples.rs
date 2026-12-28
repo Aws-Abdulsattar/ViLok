@@ -84,6 +84,22 @@ fn discover_examples(examples_dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 #[test]
+fn candidate_score_report_combines_core_syntax_without_modifying_the_input() {
+    let output = run("candidate-score-report.vilok", b"");
+    assert_success(&output);
+    assert_eq!(
+        text(&output.stdout).lines().collect::<Vec<_>>(),
+        [
+            "Passing scores",
+            "Count: 2",
+            "Total: 17",
+            "Median: 8.5",
+            "Original: 4, 6, 9"
+        ]
+    );
+}
+
+#[test]
 fn every_example_checks_without_prompting() {
     let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
     let paths = discover_examples(&examples_dir).unwrap_or_else(|error| panic!("{error}"));

@@ -133,6 +133,7 @@ enum Expression<'a> {
     ListMinimum(&'a str),
     ListMaximum(&'a str),
     ListAverage(&'a str),
+    ListModes(&'a str),
     ListStatistic(&'a str, statistics::Statistic<'a>),
     RecordField(&'a str, &'a str),
     RecordFields(&'a str),
@@ -715,6 +716,7 @@ impl Expression<'_> {
                     .map(Value::Number)
                     .ok_or_else(|| Fault::skippable("This list is empty, so there is no maximum."))
             }
+            Self::ListModes(name) => statistics::modes(values, name),
             Self::ListStatistic(name, operation) => statistics::evaluate(values, name, operation),
             Self::ListAverage(name) => {
                 let elements = snapshot_list(values, name)?;

@@ -59,6 +59,70 @@ fn at_rank(
     Ok(low)
 }
 
+/// Visit consecutive equal numbers after sorting. Both the final and
+/// intermediate groups follow exactly the same logic.
+fn groups(
+    list: &List<ListElement>,
+    mut visit: impl FnMut(&ListElement, usize) -> Result<(), crate::list::ListError>,
+) -> Result<(), crate::list::ListError> {
+    let mut last: Option<ListElement> = None;
+    let mut count = 0;
+    list.for_each(|v| {
+        if last.as_ref() == Some(v) {
+            count += 1;
+        } else {
+            if let Some(old) = &last {
+                visit(old, count)?;
+            }
+            last = Some(v.clone());
+            count = 1;
+        }
+        Ok(())
+    })?;
+    if let Some(old) = &last {
+        visit(old, count)?;
+    }
+    Ok(())
+}
+
+pub(super) fn modes(values: &Values, name: &str) -> Result<Value, Fault> {
+    let Some(Value::List(list)) = values.get(name) else {
+        unreachable!("checked numeric list")
+    };
+    let list = list.borrow();
+    if list.is_empty() {
+        return Err(Fault::skippable(
+            "This statistic needs at least one number; the list is empty.",
+        ));
+    }
+    let kind = list.kind().expect("checked list has a kind");
+    let new_list = || List::new_typed(kind, super::ListLimits::default(), list.budget());
+    let host = |e: crate::list::ListError| Fault::from(e.to_string());
+    // Both the private scratch list and the output count as live elements.
+    // If a scan, comparison or allocation fails, they drop without publishing.
+    let mut sorted = new_list();
+    list.for_each(|v| sorted.add(v.clone())).map_err(host)?;
+    sorted
+        .sort_scratch_by(|a, b| numeric_element(a).cmp(&numeric_element(b)))
+        .map_err(host)?;
+    let mut best = 0;
+    groups(&sorted, |_, n| {
+        best = best.max(n);
+        Ok(())
+    })
+    .map_err(host)?;
+    let mut result = new_list();
+    groups(&sorted, |v, n| {
+        if n == best {
+            result.add(v.clone())
+        } else {
+            Ok(())
+        }
+    })
+    .map_err(host)?;
+    Ok(Value::List(super::Rc::new(super::RefCell::new(result))))
+}
+
 pub(super) fn evaluate(
     values: &Values,
     name: &str,

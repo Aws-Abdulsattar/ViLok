@@ -38,7 +38,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Text search | `position of text in text`, `count text in text` (Unicode character positions; non-overlapping counts) |
 | Record equality | structural `is` / `is not` comparison for fixed records |
 | List map/filter | `map list using task`, `filter list using boolean_task` (empty results retain element kind) |
-| Numeric statistics | Candidate median, nearest-rank percentile and spread on typed numeric lists ([semantics](stats-library.md)) |
+| Numeric statistics | Candidate median, nearest-rank percentile, spread and all tied modes on typed numeric lists ([semantics](stats-library.md)) |
 | List endpoints | `first item of list`, `last item of list` |
 | Record copy/fields/clear | `copy of record`, `fields of record`, `clear record` |
 | Boolean/text conversion | `text from yes/no value`; candidate `boolean from text` accepts exactly lowercase `yes` or `no` |

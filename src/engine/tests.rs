@@ -1,6 +1,76 @@
 use super::*;
 
 #[test]
+fn all_tied_modes_retain_numeric_order_and_remain_an_independent_list() {
+    let source = "set data to list of 4.0, -3, 4, 9, -3.00\nset winners to modes of data\nadd 12 to winners\nshow winners\nshow data";
+    assert_eq!(run(source, ""), "-3, 4, 12\n4, -3, 4, 9, -3\n");
+    // Cross-check independent reference counts on singleton, sorted and unsorted inputs.
+    for nums in [
+        vec![6],
+        vec![5, 1, 2, 3],
+        vec![3, 3, 3],
+        (0..95).map(|i| (i * i + 13 * i) % 17 - 8).collect(),
+    ] {
+        let mut counts = std::collections::BTreeMap::new();
+        for n in &nums {
+            *counts.entry(n).or_insert(0) += 1;
+        }
+        let max = *counts.values().max().unwrap();
+        let expected = counts
+            .iter()
+            .filter(|(_, v)| **v == max)
+            .map(|(k, _)| k.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let source = format!(
+            "set data to list of {}\nshow modes of data",
+            nums.iter()
+                .map(i32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert_eq!(run(&source, ""), format!("{expected}\n"));
+    }
+    rejects(
+        "set data to list of yes, no\nshow modes of data",
+        "only on numeric lists",
+    );
+    assert_eq!(
+        run(
+            "set data to list of 2\nclear data\ntry\nshow modes of data\notherwise\nshow \"empty\"\nend try",
+            ""
+        ),
+        "empty\n"
+    );
+}
+
+#[test]
+fn mode_budget_failure_discards_scratch_and_result_preserving_source() {
+    use crate::list::RunLimits;
+    // Three source slots, three scratch slots, then only two of three result slots.
+    for (slots, visits) in [(8, 100), (30, 4)] {
+        let budget = RunBudget::with_limits(RunLimits {
+            max_live_elements: slots,
+            max_iterations: visits,
+            ..RunLimits::default()
+        });
+        let mut list = List::new_typed(ElementKind::Number, ListLimits::default(), &budget);
+        for n in [3, 1, 2] {
+            list.add(ListElement::number(n)).unwrap();
+        }
+        let mut values = Values::new();
+        values.insert("data", Value::List(Rc::new(RefCell::new(list))));
+        let error = statistics::modes(&values, "data").unwrap_err();
+        assert!(!error.skippable);
+        assert_eq!(budget.live_elements(), 3);
+        let Value::List(src) = &values["data"] else {
+            unreachable!()
+        };
+        assert_eq!(src.borrow().get(0).unwrap().as_number(), Some(3));
+    }
+}
+
+#[test]
 fn rank_statistics_are_pure_and_preserve_existing_field_and_variable_names() {
     let source = r#"set scores to list of 8, -1.25, 8, 3.5
 set percentile to 75

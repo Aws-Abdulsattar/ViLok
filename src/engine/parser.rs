@@ -1030,7 +1030,7 @@ fn parse_part<'a>(
             Expression::ListStatistic(name, statistics::Statistic::Percentile(rank)),
             Kind::Number,
         ))
-    } else if matches!(token, "median" | "spread")
+    } else if matches!(token, "median" | "spread" | "modes")
         && parts.get(*pos + 1) == Some(&"of")
         && !parts
             .get(*pos + 2)
@@ -1046,6 +1046,12 @@ fn parse_part<'a>(
             return Err(format!("'{token} of' works only on numeric lists."));
         }
         *pos += 3;
+        if token == "modes" {
+            return Ok((
+                Expression::ListModes(name),
+                Kind::List(list_kind(name, names)?),
+            ));
+        }
         let operation = if token == "median" {
             statistics::Statistic::Median
         } else {
@@ -2221,6 +2227,10 @@ fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
                     | "minimum"
                     | "maximum"
                     | "average"
+                    | "median"
+                    | "spread"
+                    | "modes"
+                    | "percentile"
             )
         )
         && parts.iter().all(|word| {
@@ -2985,6 +2995,7 @@ impl<'a> Parser<'a> {
                                 | Expression::ListReverse(_)
                                 | Expression::ListCombine(_, _)
                                 | Expression::ListSort(_)
+                                | Expression::ListModes(_)
                                 | Expression::ListUnique(_)
                                 | Expression::ListRange(_, _, _)
                                 | Expression::RecordFields(_)
