@@ -268,19 +268,6 @@ mod tests {
         assert!(Matrix::filled(usize::MAX, 2, number("0"), MatrixLimits::default()).is_err());
         assert!(
             Matrix::filled(
-                usize::MAX,
-                1,
-                number("0"),
-                MatrixLimits {
-                    max_rows: usize::MAX,
-                    max_columns: usize::MAX,
-                    max_elements: usize::MAX,
-                }
-            )
-            .is_err()
-        );
-        assert!(
-            Matrix::filled(
                 2,
                 2,
                 number("0"),
@@ -291,6 +278,27 @@ mod tests {
                 }
             )
             .is_err()
+        );
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn rejects_host_allocation_limit_before_reserving() {
+        let decimal_bytes = std::mem::size_of::<Decimal>();
+        let rows = (isize::MAX as usize) / decimal_bytes + 1;
+        let result = Matrix::filled(
+            rows,
+            1,
+            number("0"),
+            MatrixLimits {
+                max_rows: usize::MAX,
+                max_columns: usize::MAX,
+                max_elements: usize::MAX,
+            },
+        );
+        assert_eq!(
+            result,
+            Err("matrix memory size exceeds the host allocation limit".to_string())
         );
     }
 
