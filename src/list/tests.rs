@@ -341,7 +341,7 @@ fn dropping_a_list_releases_its_room() {
 }
 
 #[test]
-fn clear_releases_every_item_and_resets_the_kind() {
+fn clear_releases_every_item_and_preserves_the_kind() {
     let budget = RunBudget::new();
     let mut list: List<ListElement> = List::new(ListLimits::default(), &budget);
     list.add(ListElement::text("first").unwrap()).unwrap();
@@ -349,11 +349,9 @@ fn clear_releases_every_item_and_resets_the_kind() {
     assert_eq!(budget.live_elements(), 2);
     list.clear();
     assert!(list.is_empty());
-    assert_eq!(list.kind(), None);
+    assert_eq!(list.kind(), Some(ElementKind::Text));
     assert_eq!(budget.live_elements(), 0);
-    // After a clear the list accepts any kind again.
-    list.add(ListElement::number(1)).unwrap();
-    assert_eq!(list.kind(), Some(ElementKind::Number));
+    assert!(list.add(ListElement::number(1)).is_err());
 }
 
 #[test]

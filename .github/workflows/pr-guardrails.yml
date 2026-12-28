@@ -1,0 +1,40 @@
+name: PR guardrails
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  labels:
+    name: Maintainer label check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test label policy
+        run: python3 -B -m unittest discover -s scripts -p test_check_pr_labels.py
+      - name: Check maintainer labels
+        run: python3 -B scripts/check_pr_labels.py
+
+  dependencies:
+    name: Dependency review
+    if: github.repository == 'sazid63/ViLok'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          fail-on-scopes: unknown, runtime, development
+          vulnerability-check: true
+          license-check: false
+          comment-summary-in-pr: never
+          warn-only: false

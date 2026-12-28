@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="ViLok monochrome logo">
-  <rect width="64" height="64" rx="14" fill="currentColor" fill-opacity="0.1"/>
-  <path d="M16 18 L28 46 L40 18" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M40 18 V46 H50" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="64" height="64" role="img" aria-label="ViLok Interlock Fusion monochrome mark"><title>ViLok Interlock Fusion monochrome mark</title><polygon points="68,14 124,14 153,43 153,75 130,75 130,53 114,37 78,37 62,53 62,75 39,75 39,43" fill="currentColor"/><polygon points="20,81 57,81 110,160 97,180 77,180" fill="currentColor"/><polygon points="132,81 168,81 110,180 97,180 110,160 92,134" fill="currentColor"/><polygon points="117,172 132,146 172,146 172,172 168,180 112,180" fill="currentColor"/></svg>

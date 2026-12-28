@@ -1313,6 +1313,101 @@ fn list_checking_rejects_mixed_nested_and_aliased_values() {
 }
 
 #[test]
+fn typed_empty_lists_keep_their_kind_and_iterate_safely() {
+    let source = "set totals to an empty list of numbers\n\
+add 20 to totals\n\
+add 35 to totals\n\
+set grand_total to 0\n\
+for each total in totals\n\
+set grand_total to grand_total + total\n\
+end for\n\
+show grand_total\n\
+show totals\n\
+set names to an empty list of text\n\
+add \"Maya\" to names\n\
+add \"Maya\" to names\n\
+for each name in names\n\
+show name\n\
+end for\n\
+set flags to an empty list of booleans\n\
+add yes to flags\n\
+add no to flags\n\
+for each flag in flags\n\
+show flag\n\
+end for\n\
+set unused to an empty list of numbers\n\
+for each unused_item in unused\n\
+show \"must not run\"\n\
+end for\n\
+show length of unused";
+    assert_eq!(run(source, ""), "55\n20, 35\nMaya\nMaya\nyes\nno\n0\n");
+
+    rejects(
+        "set totals to an empty list of numbers\nadd \"twenty\" to totals",
+        "This list holds numbers only",
+    );
+    rejects(
+        "set names to an empty list of text\nadd 20 to names",
+        "This list holds text only",
+    );
+    rejects(
+        "set flags to an empty list of booleans\nadd 1 to flags",
+        "This list holds yes or no values only",
+    );
+    rejects(
+        "set values to an empty list of prices",
+        "Choose 'text', 'numbers' or 'booleans'",
+    );
+    rejects(
+        "set totals to an empty list of numbers\nfor each total in totals\nadd 1 to totals\nend for",
+        "Do not change 'totals'",
+    );
+    rejects(
+        "set totals to an empty list of numbers\nfor each total in totals\nset totals to an empty list of numbers\nend for",
+        "Do not replace 'totals'",
+    );
+    rejects(
+        "set totals to an empty list of numbers\nfor each total in totals\nset totals to copy of totals\nend for",
+        "Do not replace 'totals'",
+    );
+    rejects(
+        "set totals to an empty list of numbers\nfor each total in totals\nset result to copy_totals using totals\nend for\ntask copy_totals using values as list of number\ngive back copy of values\nend task",
+        "Do not pass 'totals'",
+    );
+
+    assert_eq!(
+        run(
+            "set scores to list of 1, 2\n\
+set length to append_and_count using scores\n\
+show scores\n\
+show length\n\
+task append_and_count using values as list of number\n\
+add 3 to values\n\
+give back length of values\n\
+end task",
+            "",
+        ),
+        "1, 2\n3\n",
+    );
+
+    assert_eq!(
+        run(
+            "set scores to list of 1, 2\n\
+clear scores\n\
+set copied to copy of scores\n\
+set returned to copy_values using scores\n\
+show length of copied\n\
+show length of returned\n\
+task copy_values using values as list of number\n\
+give back copy of values\n\
+end task",
+            "",
+        ),
+        "0\n0\n",
+    );
+}
+
+#[test]
 fn list_indices_are_one_based_and_out_of_range_is_a_runtime_error() {
     let out_of_range = check("set fruits to list of \"apple\"\nshow item 2 of fruits").unwrap();
     let error = out_of_range
