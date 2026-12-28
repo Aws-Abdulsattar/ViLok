@@ -3,7 +3,7 @@
 #[path = "../src/format_prototype.rs"]
 mod format_prototype;
 
-use format_prototype::{ExactDecimal, FormatValue, format_bounded};
+use format_prototype::{format_bounded, ExactDecimal, FormatValue};
 
 #[test]
 fn formats_exact_decimal_unicode_and_repeated_placeholders() {

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Debug, Clone, PartialEq, Eq)]
 pub struct ExactDecimal {
     pub unscaled: i128,
     pub scale: u32,
