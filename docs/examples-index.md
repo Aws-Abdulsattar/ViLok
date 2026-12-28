@@ -39,3 +39,9 @@ interpreter but not yet approved as stable language behavior.
 | [todo-list.vilok](../examples/todo-list.vilok) | Candidate ([decisions](decisions.md)) | Adding, replacing and removing list items |
 | [payroll-demo.vilok](../examples/payroll-demo.vilok) | Candidate ([decisions](decisions.md)) | Fictional payroll records and deductions |
 | [interactive-calculator.vilok](../examples/interactive-calculator.vilok) | Candidate ([decisions](decisions.md)) | Candidate task composition and reusable arithmetic |
+### Additional approved source examples
+
+- [Fixed arrays and matrices](design/fixed-collections-preview.vilok) — exact shape, scalar reads and writes.
+- [Immutable nested values](design/nested-values-preview.vilok) — ragged typed groups and one-based paths.
+- [BigDecimal](../examples/candidates/big-decimal.vilok) — exact high precision and explicit rounding.
+- [Combined collections and BigDecimal](../examples/candidates/combined-source-preview.vilok) — all three and approved numeric statistics. Historical file names are retained for compatibility.

@@ -326,3 +326,24 @@ Outside a loop, `break` and `continue` are check-time errors. Range overflow,
 invalid steps and range arithmetic failures follow existing checked-number and
 step-limit rules. The one-million-step limit, 32-block limit and collection
 caps are unchanged. See [range and membership details](design/control-and-membership.md). Existing `count from ... as ...` / `end count` loops remain compatible; `repeat each` is canonical. `stop repeating` and `skip this item` are implemented aliases, not the canonical spelling.
+
+
+## Approved fixed-shape collections, immutable nested values and BigDecimal
+
+These forms are enabled in ordinary builds, with explicit legacy opt-out via Cargo `--no-default-features`. Use exact wording (one-based positions, typed scalars, no mutable references):
+
+```vilok
+set values to array of 3 numbers filled with 0
+replace item 2 of values with 4
+show item 2 of values
+set grid to matrix of 2 rows and 3 columns filled with 0
+set cell 2, 3 of grid to 9
+show cell 2, 3 of grid
+set data to nested numbers depth 2 from ((1, 2.5), (), (7))
+show leaf at 1, 2 of data
+set amount to big decimal "1.000000000000000000001"
+set divisor to big decimal "3"
+show divide amount by divisor to 40 decimal places
+```
+
+Fixed collections have immutable shape and homogeneous scalar entries, allow indexed replacement, and share ordinary list budgets, without changing list grammar. Nested values are immutable typed trees, declared depth 2 through 16, with ragged and empty groups. BigDecimal is separate from ordinary Number, with exact addition/subtraction/multiplication and explicitly rounded division. A Number never promotes implicitly. See [fixed collections](design/fixed-collections-preview.md), [nested values](design/nested-values-preview.md) and [BigDecimal](design/big-decimal.md) for bounds and error rules. None opens files, network access, shell execution or secrets.

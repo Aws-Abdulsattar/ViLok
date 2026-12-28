@@ -150,5 +150,47 @@
       "6, 9",
       "Runs once"
     ]
+  },
+  {
+    "name": "approved_fixed_nested_and_big_decimal",
+    "mode": "run",
+    "source": "note Approved fixed and nested collections plus explicit BigDecimal arithmetic.\nset scores to list of 4, 6, 8\nset total to 0\nfor each score in scores\n    set total to total + score\nend for\nset middle to median of scores\nset tree to nested numbers depth 2 from ((total, middle), (), (7))\nset selected to leaf at 1, 2 of tree\nset cells to array of 2 numbers filled with 0\nreplace item 1 of cells with selected\nset grid to matrix of 1 rows and 2 columns filled with 0\nset cell 1, 2 of grid to item 1 of cells\nset amount to big decimal (text from total)\nset unit to big decimal (text from (cell 1, 2 of grid))\nset ratio to divide amount by unit to 40 decimal places\nshow ratio\nshow length of tree\nshow leaf at 3, 1 of tree\nset fraction to big decimal \"0.000000000000000000001\"\nshow amount + fraction\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "3\n3\n7\n18.000000000000000000001"
+    ]
+  },
+  {
+    "name": "approved_big_decimal_rejects_number_mixing",
+    "mode": "check",
+    "source": "set amount to big decimal \"1.1\"\nshow amount + 1",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": [
+      "Number is not implicitly promoted",
+      "No steps ran"
+    ]
+  },
+  {
+    "name": "approved_matrix_bounds_catchable",
+    "mode": "run",
+    "source": "set grid to matrix of 2 rows and 2 columns filled with 0\ntry\nset cell 3, 1 of grid to 7\notherwise\nshow \"outside\"\nend try\nshow cell 1, 1 of grid",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "outside\n0"
+    ]
+  },
+  {
+    "name": "approved_nested_wrong_leaf_kind",
+    "mode": "check",
+    "source": "set data to nested numbers depth 2 from ((1, \"two\"))",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": [
+      "Nested leaves must be numbers",
+      "No steps ran"
+    ]
   }
 ]

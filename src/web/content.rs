@@ -89,6 +89,39 @@ replace item 2 of groceries with "wholegrain bread"
 remove item 3 from groceries
 show groceries"#,
     },
+    #[cfg(feature = "candidate-fixed-collections")]
+    Example {
+        id: "fixed-collections",
+        category: "Practical examples",
+        title: "Fixed array and matrix",
+        difficulty: "Intermediate",
+        description: "Create numeric and text arrays, update one position, and store a result in a rectangular matrix.",
+        expected: "Prints 42, 5, blue, rose, 2, 3, 42.25 and 0 on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/fixed-collections-preview.vilok"),
+    },
+    #[cfg(feature = "candidate-nested-collections")]
+    Example {
+        id: "nested-values",
+        category: "Practical examples",
+        title: "Immutable nested values",
+        difficulty: "Intermediate",
+        description: "Create homogeneous nested collections with unequal row lengths and read typed scalar leaves.",
+        expected: "Prints 3, 2.5, 7 and 0 on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/nested-values-preview.vilok"),
+    },
+    #[cfg(feature = "candidate-big-decimal")]
+    Example {
+        id: "big-decimal",
+        category: "Text and numbers",
+        title: "High-precision decimal arithmetic",
+        difficulty: "Intermediate",
+        description: "Use a separate BigDecimal kind for explicit high-precision arithmetic and division.",
+        expected: "Prints 123456789012345678901234567890.123456789012345678902 and a quotient to 40 decimal places.",
+        default_input: "",
+        code: include_str!("../../examples/candidates/big-decimal.vilok"),
+    },
     Example {
         id: "records",
         category: "Practical examples",
@@ -413,9 +446,9 @@ pub const AI_TIPS: &[&str] = &[
     "Forgetting end if or end repeat. Always click Check first.",
 ];
 
-pub const AI_PROMPT_TEMPLATE: &str = r#"Write a ViLok 0.3 program using ONLY these approved forms:
+pub const AI_PROMPT_TEMPLATE: &str = r#"Write a ViLok program using ONLY approved syntax. Run vilok check before executing:
 - show "text", show name, show whole_number, show a + b, show "Total:" with total
-- set name to value (text in straight double quotes, whole number -9223372036854775808..9223372036854775807, a + b, or text joined with with)
+- set name to value (quoted text, checked exact Number, arithmetic, or text joined with with)
 - ask for text as name
 - ask for a number as age
 - if a is b / if a is not b / if a is more than b / if a is less than b / if a is at least b / if a is at most b ... otherwise ... end if
@@ -427,11 +460,15 @@ Rules:
 - Lowercase commands only, one command per line.
 - Straight double quotes only (no curly quotes).
 - Variable names use lowercase letters with _ between words, like item_price. Avoid reserved words such as set, to, is, show, ask, with, note.
-- Use +, -, * with spaces around the sign. Chain the same sign left to right, or add brackets to mix signs: total + (price * 2).
+- Use +, -, *, / with spaces around the sign; ordinary Number division rounds to at most 10 decimal places. Chain the same sign left to right, or add brackets to mix signs: total + (price * 2).
 - Use with to join text and numbers; it adds one space. Never use + for text.
 - Ordering comparisons (more, less, at least, at most) work on numbers only.
 - Set every name before using it on every path.
-- No decimals, division (/), lists, functions, or file access. If a task needs them, say so in one sentence.
+- Approved scalar lists use list of, one-based item N of, add, remove item, replace item; for each ... end for; typed tasks use task ... using ... as number/text, give back, end task, with private frames.
+- In ordinary builds: set cells to array of 2 numbers filled with 0; replace item 1 of cells with 3. set grid to matrix of 2 rows and 3 columns filled with 0; set cell 2, 3 of grid to 4. show cell 2, 3 of grid.
+- In ordinary builds: set data to nested numbers depth 2 from ((1, 2.5), (), (7)); show leaf at 1, 2 of data. Nested values are immutable; whole collections cannot be copied or passed.
+- In ordinary builds: set amount to big decimal "1.000000000000000000001"; use +, -, * only with matching BigDecimals; set quotient to divide amount by divisor to 40 decimal places. Convert explicitly via text, never silently mix Number and BigDecimal. Explicit legacy opt-out builds must omit these three forms.
+- No file, network, shell or secret access; no recursion or unapproved features. If a task requires them, explain the limitation.
 
 Task: [Describe your program here]"#;
 

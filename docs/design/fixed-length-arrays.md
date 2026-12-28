@@ -1,10 +1,10 @@
-# Fixed-length typed arrays (proposal, #101)
+# Fixed-length typed arrays (original design, #101)
 
 Use an array for twelve monthly totals, where an accidental thirteenth value would be a mistake. Use a list for a growing collection, such as an open shopping list. The Rust prototype in [fixed_array_prototype.rs](../../src/fixed_array_prototype.rs) is **not** part of ViLok's parser, runtime or public syntax.
 
-A [source preview](fixed-collections-preview.md) exercises the proposed spelling through the real checker and CLI in opt-in builds. Default builds still reject these commands.
+The [approved source grammar](fixed-collections-preview.md) exercises the adopted spelling in the shared checker and CLI in ordinary builds. The original isolated Rust harness remains a reference; its implementation limits are not a second public specification.
 
-## Candidate program
+## Approved source program
 
 ```vilok
 set scores to array of 5 numbers filled with 0
@@ -13,7 +13,7 @@ show item 3 of scores
 show length of scores
 ```
 
-Expected output, once approved and integrated:
+Expected output:
 
 ```text
 42
@@ -32,7 +32,7 @@ This prototype supports exact numbers or UTF-8 text, not nested collections. Rea
 
 The host supplies one run ledger and a per-array length limit. Filling costs one operation, one unit per slot and one unit per UTF-8 byte copied across all slots. Preflight uses checked arithmetic before allocation; slot storage and text buffers use fallible reservation. The work allowance is cumulative, including across dropped arrays. These are logical units, not an allocator-byte or process-memory promise. Reading costs one unit; replacing costs one plus bytes copied. Length is constant-time metadata; a future evaluator must continue charging its normal instruction budget. Failed writes preserve the old contents but are not promised to refund work. No array operation performs I/O.
 
-Invalid types or positions should give a plain-language diagnostic. Length-cap, work-cap and allocation failures are host stops, **not** program errors recoverable with `try`. No evaluator integration is included: a future adapter must explicitly map those failures to existing uncatchable host termination and share the ledger across the run. The caller supplies the value; parsing or input validation remains outside the prototype.
+Invalid types or positions should give a plain-language diagnostic. Length-cap, work-cap and allocation failures are host stops, **not** program errors recoverable with `try`. The original reference model is separate; the approved evaluator adapter maps these failures to existing uncatchable host termination and shares the ledger across the run. The caller supplies the value; parsing or input validation remains outside the prototype.
 
 ## Lists and conversion
 

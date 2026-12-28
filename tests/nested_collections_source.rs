@@ -3,7 +3,7 @@ use std::process::Command;
 const SAMPLE: &str = "docs/design/nested-values-preview.vilok";
 
 #[test]
-fn default_or_opt_in_in_cli() {
+fn default_or_explicit_opt_out_in_cli() {
     let invoke = |action| {
         Command::new(env!("CARGO_BIN_EXE_vilok"))
             .args([action, SAMPLE])

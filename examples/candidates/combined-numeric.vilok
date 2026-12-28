@@ -1,4 +1,4 @@
-note Run with both candidate features to check combined numeric source.
+note Approved fixed collections and explicit BigDecimal arithmetic together.
 set scores to list of 4, 6, 8
 set total to 0
 for each score in scores

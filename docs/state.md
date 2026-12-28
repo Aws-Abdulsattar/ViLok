@@ -1,8 +1,8 @@
 # Current state
 
-Last checked on 2026-12-29 against the core integration review branch. Replace old facts when the project changes.
+Last checked on 2026-12-29 against merged main and the approved source promotion branch. Replace old facts when the project changes.
 
-For the eight settled grammar choices and remaining prototype integration order, see [the approved table](design/core-candidates.md). These choices are now recorded in [decisions](decisions.md#core-grammar), tested on this branch, and are not a new release. Historical branch notes below predate the decision.
+For the eight settled grammar choices and remaining prototype integration order, see [the approved table](design/core-candidates.md). These choices are recorded in [decisions](decisions.md#core-grammar). The additional fixed-shape collections, immutable nested values and separate BigDecimal kind were approved separately on December 29; [their decision](decisions.md#fixed-shapes-immutable-nested-collections-and-explicit-bigdecimal) enables them in normal builds. No release version has changed. Historical branch notes below predate the decision.
 
 ## Shared work
 
@@ -40,6 +40,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   only; its scope, type, result and recursion rules remain proposals. See
   [static-semantic-checker.md](design/static-semantic-checker.md).
 
+- Fixed array/matrix, immutable nested and BigDecimal source paths are approved; ordinary builds now enable them together. All three remain bounded and the previous Cargo feature names still work for explicit legacy opt-out. Dictionary and table designs are not included.
+
 ## Waiting on Sajid
 
 - Additional list-derived operations, collection task signatures, optional values, record schemas and modules remain proposals beyond the eight approved rows.
@@ -73,7 +75,7 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 ## Current limits
 
-The number range, lowercase name rules, list caps, depth of 32 blocks and 32 brackets, and one million steps are current implementation limits. The eight approved core choices run through the shared interpreter; unrelated candidates remain provisional. File commands and windows remain disabled.
+The number range, lowercase name rules, list caps, depth of 32 blocks and 32 brackets, and one million steps are current implementation limits. The eight approved core choices and the three subsequently approved fixed/nested/BigDecimal forms run through the shared interpreter; unrelated candidates remain provisional. File commands and windows remain disabled.
 
 ## Language feature status
 

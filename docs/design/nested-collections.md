@@ -1,6 +1,6 @@
 # Typed nested collection value model
 
-**Status: reference value model for #201; source preview only in opt-in builds.** The [source preview](nested-values-preview.md) integrates the immutable model with the checker, interpreter and shared run budget, without changing default list syntax.
+**Status: reference value model for #201; approved source grammar enabled in ordinary builds.** The [source grammar](nested-values-preview.md) integrates the immutable model with the checker, interpreter and shared run budget, without changing default list syntax.
 
 The model lives in `src/nested_collection_prototype.rs`, with its standalone harness at `tests/nested_collection_prototype.rs`. It uses the existing exact-decimal type and adds no dependency, host capability or unsafe Rust.
 
@@ -99,4 +99,4 @@ The harness covers typed empty values, recursive construction, order and
 duplicates, structural equality, exact-number equality, type-path diagnostics,
 empty-type depth accounting, host and hard limits, aggregate accounting, and
 read-only access. Passing these tests validates only the isolated Rust model;
-default builds still reject nested source constructions. See the preview for its separate CLI and budget tests.
+ordinary builds now accept the specific approved nested source constructions. See the approved source grammar for its separate CLI and budget tests.

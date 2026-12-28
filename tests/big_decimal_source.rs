@@ -5,7 +5,7 @@ const SAMPLE: &str = include_str!("../examples/candidates/big-decimal.vilok");
 
 #[cfg(not(feature = "candidate-big-decimal"))]
 #[test]
-fn default_build_does_not_enable_candidate_syntax() {
+fn explicit_legacy_opt_out_rejects_big_decimal_syntax() {
     assert!(engine::check(SAMPLE).is_err());
     assert!(engine::check("set big to 1\nset divide to 2\nshow big + divide").is_ok());
 }

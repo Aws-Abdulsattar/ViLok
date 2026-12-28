@@ -1,14 +1,14 @@
-# Fixed-shape collections: opt-in source preview
+# Fixed-shape collections: approved source grammar
 
-**Candidate, not approved syntax.** An ordinary ViLok build does not accept either declaration. These examples exercise the normal source checker, runtime and terminal program, not a separate Rust demonstration. The experiment has no script switch, new dependencies, I/O permissions or list-to-array coercion.
+**Approved on December 29, 2026.** Ordinary ViLok builds accept these exact declarations; the previous feature name remains for compatibility. These examples exercise the normal source checker, runtime and terminal program, not a separate Rust demonstration. The implementation has no script switch, new dependencies, I/O permissions or list-to-array coercion.
 
 ## Try the two shapes
 
 From the repository root:
 
 ```text
-cargo run --locked --features candidate-fixed-collections -- check docs/design/fixed-collections-preview.vilok
-cargo run --locked --features candidate-fixed-collections -- run docs/design/fixed-collections-preview.vilok
+cargo run --locked -- check docs/design/fixed-collections-preview.vilok
+cargo run --locked -- run docs/design/fixed-collections-preview.vilok
 ```
 
 The [complete program](fixed-collections-preview.vilok) allocates five numeric scores, replaces the third, independently changes a text slot and then writes the score plus 0.25 into a matrix. Output, one value per line: `42`, `5`, `blue`, `rose`, `2`, `3`, `42.25`, `0`.
@@ -29,11 +29,12 @@ Fixed-shape storage and regular lists claim the same run-wide item and text allo
 
 A whole array or matrix is not presently a passable, printable or copyable language value. Select a scalar explicitly. No mutating list commands, arbitrary nested collections, row views, broadcasting, matrix arithmetic or conversions are introduced. Tables and dictionaries are separate work.
 
-## Verify and decide
+## Verify
 
 ```text
 cargo test --locked --test fixed_collections_source
-cargo test --locked --features candidate-fixed-collections --test fixed_collections_source
+cargo test --locked --no-default-features --test fixed_collections_source
+cargo test --locked --no-default-features --features candidate-fixed-collections --test fixed_collections_source
 ```
 
 The first command checks that the default CLI rejects both the sample’s check and run. The second runs the sample in the actual CLI plus positive, rejecting, one-based bounds, mutation, type isolation, atomicity and shared-budget tests. Release, wording and potential grammar extensions remain decisions for the maintainer.
