@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::enum_variant_names)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticCode {
     TrcOk,
     TrcValueRedacted,
@@ -96,18 +96,31 @@ impl BoundedTrace {
         step: u64,
         field: &str,
         raw_value: &str,
+        is_sensitive: bool,
     ) -> Result<(), TraceError> {
-        let (code, value_repr, message) = if self.config.include_redacted_values {
+        let (code, value_repr, message) = if is_sensitive {
+            (
+                DiagnosticCode::TrcValueRedacted,
+                format!("[redacted:sensitive:len={}]", raw_value.len()),
+                "sensitive value always redacted".to_string(),
+            )
+        } else if self.config.include_redacted_values {
             if raw_value.len() > self.limits.max_field_bytes {
-                let mut end = self.limits.max_field_bytes;
-                while end > 0 && !raw_value.is_char_boundary(end) {
-                    end -= 1;
-                }
+                let marker = "...";
+                let truncated = if self.limits.max_field_bytes <= marker.len() {
+                    marker[..self.limits.max_field_bytes].to_string()
+                } else {
+                    let mut end = self.limits.max_field_bytes - marker.len();
+                    while end > 0 && !raw_value.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    format!("{}{}", &raw_value[..end], marker)
+                };
                 (
                     DiagnosticCode::TrcPayloadTruncated,
-                    format!("{}...", &raw_value[..end]),
+                    truncated,
                     format!(
-                        "opt-in payload truncated to {} bytes",
+                        "opt-in payload truncated to fit within {} bytes",
                         self.limits.max_field_bytes
                     ),
                 )
@@ -115,7 +128,7 @@ impl BoundedTrace {
                 (
                     DiagnosticCode::TrcOk,
                     raw_value.to_string(),
-                    "recorded opt-in input payload".to_string(),
+                    "recorded opt-in non-sensitive payload".to_string(),
                 )
             }
         } else {
@@ -201,8 +214,9 @@ pub fn run_synthetic_sum(
     secret_label: &str,
     trace: &mut BoundedTrace,
 ) -> Result<i64, TraceError> {
-    trace.record_input(1, "label", secret_label)?;
-    trace.record_marker(2, "items")?;
+    trace.record_input(1, "secret_label", secret_label, true)?;
+    trace.record_input(2, "note", "SYNTH_NON_SENSITIVE_LONG_NOTE", false)?;
+    trace.record_marker(3, "items")?;
     let sum = values.iter().copied().fold(0i64, i64::saturating_add);
     Ok(sum)
 }
