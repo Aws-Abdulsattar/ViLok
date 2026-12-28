@@ -1,9 +1,43 @@
 #![forbid(unsafe_code)]
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum ByteValueInput {
-    Integer(i64),
-    Decimal(f64),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExactDecimal {
+    pub unscaled: i128,
+    pub scale: u32,
+}
+
+impl ExactDecimal {
+    pub fn integer(value: i128) -> Self {
+        Self {
+            unscaled: value,
+            scale: 0,
+        }
+    }
+
+    pub fn new(unscaled: i128, scale: u32) -> Self {
+        Self { unscaled, scale }
+    }
+
+    pub fn to_exact_byte(self, one_based_index: usize) -> Result<u8, BytesError> {
+        let mut unscaled = self.unscaled;
+        let mut scale = self.scale;
+        while scale > 0 {
+            if unscaled % 10 != 0 {
+                return Err(BytesError::new(format!(
+                    "Byte value at index {one_based_index} must be a whole integer in 0..=255, not a fractional number"
+                )));
+            }
+            unscaled /= 10;
+            scale -= 1;
+        }
+        if (0..=255).contains(&unscaled) {
+            Ok(unscaled as u8)
+        } else {
+            Err(BytesError::new(format!(
+                "Byte value at index {one_based_index} is out of range (expected 0..=255, got {unscaled})"
+            )))
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +59,7 @@ pub struct ByteSeq {
 }
 
 impl ByteSeq {
-    pub fn from_inputs(inputs: &[ByteValueInput], max_bytes: usize) -> Result<Self, BytesError> {
+    pub fn from_decimals(inputs: &[ExactDecimal], max_bytes: usize) -> Result<Self, BytesError> {
         if inputs.len() > max_bytes {
             return Err(BytesError::new(format!(
                 "Byte sequence exceeds limit ({} bytes > {} bytes)",
@@ -36,24 +70,7 @@ impl ByteSeq {
 
         let mut out = Vec::with_capacity(inputs.len());
         for (pos, item) in inputs.iter().enumerate() {
-            match item {
-                ByteValueInput::Integer(n) if (0..=255).contains(n) => {
-                    out.push(*n as u8);
-                }
-                ByteValueInput::Integer(n) => {
-                    return Err(BytesError::new(format!(
-                        "Byte value at index {} is out of range (expected 0..=255, got {})",
-                        pos + 1,
-                        n
-                    )));
-                }
-                ByteValueInput::Decimal(_) => {
-                    return Err(BytesError::new(format!(
-                        "Byte value at index {} must be a whole integer in 0..=255, not a fractional number",
-                        pos + 1
-                    )));
-                }
-            }
+            out.push(item.to_exact_byte(pos + 1)?);
         }
 
         Ok(Self { bytes: out })
