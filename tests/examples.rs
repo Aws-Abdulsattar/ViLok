@@ -23,12 +23,12 @@ fn run(name: &str, input: &[u8]) -> Output {
     child.wait_with_output().unwrap()
 }
 
-fn check(name: &str) -> Output {
+fn check(path: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_vilok"))
         .arg("check")
-        .arg(script(name))
+        .arg(path)
         .output()
-        .unwrap()
+        .unwrap_or_else(|error| panic!("failed to run vilok check for {}: {error}", path.display()))
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -50,23 +50,62 @@ fn assert_success(output: &Output) {
 #[test]
 fn every_example_checks_without_prompting() {
     let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    let mut names = std::fs::read_dir(&examples_dir)
-        .unwrap()
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.ends_with(".vilok"))
+
+    let entries = std::fs::read_dir(&examples_dir)
+        .unwrap_or_else(|error| panic!("failed to read {}: {error}", examples_dir.display()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .unwrap_or_else(|error| {
+            panic!(
+                "failed to read an entry in {}: {error}",
+                examples_dir.display()
+            )
+        });
+
+    let mut paths = entries
+        .into_iter()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let file_type = entry
+                .file_type()
+                .unwrap_or_else(|error| panic!("failed to inspect {}: {error}", path.display()));
+
+            if file_type.is_file() && path.extension() == Some(std::ffi::OsStr::new("vilok")) {
+                Some(path)
+            } else {
+                None
+            }
+        })
         .collect::<Vec<_>>();
-    names.sort();
+
+    paths.sort();
+
     assert!(
-        !names.is_empty(),
-        "the examples directory must not be empty"
+        !paths.is_empty(),
+        "no .vilok example files found in {}",
+        examples_dir.display()
     );
-    for name in names {
-        let output = check(&name);
-        assert_success(&output);
+
+    for path in paths {
+        let output = check(&path);
+
+        assert!(
+            output.status.success(),
+            "{}: check failed: {}",
+            path.display(),
+            text(&output.stderr)
+        );
+
         let stdout = text(&output.stdout);
-        assert!(stdout.contains("Check passed."), "{name}: {stdout}");
-        assert!(!stdout.contains(": "), "{name} prompted: {stdout}");
+        assert!(
+            stdout.contains("Check passed."),
+            "{}: {stdout}",
+            path.display()
+        );
+        assert!(
+            !stdout.contains(": "),
+            "{} prompted: {stdout}",
+            path.display()
+        );
     }
 }
 
