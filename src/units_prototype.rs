@@ -5,6 +5,9 @@ pub enum Dimension {
     Length,
     Area,
     Mass,
+    Volume,
+    Duration,
+    Temperature,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,6 +22,17 @@ pub enum Unit {
     Gram,
     Kilogram,
     Tonne,
+    Millilitre,
+    Litre,
+    CubicCentimetre,
+    CubicMetre,
+    Millisecond,
+    Second,
+    Minute,
+    Hour,
+    Celsius,
+    Fahrenheit,
+    Kelvin,
 }
 
 impl Unit {
@@ -29,21 +43,31 @@ impl Unit {
             }
             Unit::SquareCentimetre | Unit::SquareMetre | Unit::SquareKilometre => Dimension::Area,
             Unit::Gram | Unit::Kilogram | Unit::Tonne => Dimension::Mass,
+            Unit::Millilitre | Unit::Litre | Unit::CubicCentimetre | Unit::CubicMetre => {
+                Dimension::Volume
+            }
+            Unit::Millisecond | Unit::Second | Unit::Minute | Unit::Hour => Dimension::Duration,
+            Unit::Celsius | Unit::Fahrenheit | Unit::Kelvin => Dimension::Temperature,
         }
     }
 
-    pub fn to_base_pow10(self) -> i32 {
+    fn decimal_power_to_base(self) -> Option<i32> {
         match self {
-            Unit::Millimetre => -3,
-            Unit::Centimetre => -2,
-            Unit::Metre => 0,
-            Unit::Kilometre => 3,
-            Unit::SquareCentimetre => -4,
-            Unit::SquareMetre => 0,
-            Unit::SquareKilometre => 6,
-            Unit::Gram => -3,
-            Unit::Kilogram => 0,
-            Unit::Tonne => 3,
+            Unit::Millimetre | Unit::Gram => Some(-3),
+            Unit::Centimetre => Some(-2),
+            Unit::Metre | Unit::SquareMetre | Unit::Kilogram | Unit::CubicMetre => Some(0),
+            Unit::Kilometre | Unit::Tonne => Some(3),
+            Unit::SquareCentimetre => Some(-4),
+            Unit::SquareKilometre => Some(6),
+            Unit::Millilitre | Unit::CubicCentimetre => Some(-6),
+            Unit::Litre => Some(-3),
+            Unit::Millisecond => Some(-3),
+            Unit::Second
+            | Unit::Minute
+            | Unit::Hour
+            | Unit::Celsius
+            | Unit::Fahrenheit
+            | Unit::Kelvin => None,
         }
     }
 
@@ -59,6 +83,17 @@ impl Unit {
             "gram" | "grams" | "g" => Ok(Unit::Gram),
             "kilogram" | "kilograms" | "kg" => Ok(Unit::Kilogram),
             "tonne" | "tonnes" | "t" => Ok(Unit::Tonne),
+            "millilitre" | "millilitres" | "ml" => Ok(Unit::Millilitre),
+            "litre" | "litres" | "l" => Ok(Unit::Litre),
+            "cubic centimetre" | "cubic centimetres" | "cm3" => Ok(Unit::CubicCentimetre),
+            "cubic metre" | "cubic metres" | "m3" => Ok(Unit::CubicMetre),
+            "millisecond" | "milliseconds" | "ms" => Ok(Unit::Millisecond),
+            "second" | "seconds" | "s" => Ok(Unit::Second),
+            "minute" | "minutes" | "min" => Ok(Unit::Minute),
+            "hour" | "hours" | "h" => Ok(Unit::Hour),
+            "celsius" | "degree celsius" | "degrees celsius" => Ok(Unit::Celsius),
+            "fahrenheit" | "degree fahrenheit" | "degrees fahrenheit" => Ok(Unit::Fahrenheit),
+            "kelvin" => Ok(Unit::Kelvin),
             other => Err(UnitError::new(format!("Unknown unit '{other}'"))),
         }
     }
@@ -168,6 +203,64 @@ impl Decimal {
         }
         out
     }
+
+    fn checked_add(self, other: Self) -> Result<Self, UnitError> {
+        let target_scale = self.scale.max(other.scale);
+        let a_factor = 10i128
+            .checked_pow(target_scale - self.scale)
+            .ok_or_else(|| UnitError::new("addition scale factor overflow"))?;
+        let b_factor = 10i128
+            .checked_pow(target_scale - other.scale)
+            .ok_or_else(|| UnitError::new("addition scale factor overflow"))?;
+        let a_unscaled = self
+            .unscaled
+            .checked_mul(a_factor)
+            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
+        let b_unscaled = other
+            .unscaled
+            .checked_mul(b_factor)
+            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
+        let sum = a_unscaled
+            .checked_add(b_unscaled)
+            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
+        Self::new(sum, target_scale)
+    }
+
+    fn checked_subtract(self, other: Self) -> Result<Self, UnitError> {
+        let negative = other
+            .unscaled
+            .checked_neg()
+            .ok_or_else(|| UnitError::new("subtraction overflows exact decimal range"))?;
+        self.checked_add(Self::new(negative, other.scale)?)
+    }
+
+    fn checked_multiply_integer(self, factor: i128) -> Result<Self, UnitError> {
+        let unscaled = self
+            .unscaled
+            .checked_mul(factor)
+            .ok_or_else(|| UnitError::new("multiplication overflows exact decimal range"))?;
+        Self::new(unscaled, self.scale)
+    }
+
+    fn checked_divide_integer_exact(self, divisor: i128) -> Result<Self, UnitError> {
+        if divisor == 0 {
+            return Err(UnitError::new("cannot divide by zero"));
+        }
+        let mut unscaled = self.unscaled;
+        let mut scale = self.scale;
+        while unscaled % divisor != 0 && scale < Self::MAX_SCALE {
+            unscaled = unscaled
+                .checked_mul(10)
+                .ok_or_else(|| UnitError::new("division overflows exact decimal range"))?;
+            scale += 1;
+        }
+        if unscaled % divisor != 0 {
+            return Err(UnitError::new(
+                "conversion has no exact decimal result within the precision limit",
+            ));
+        }
+        Self::new(unscaled / divisor, scale)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,11 +275,32 @@ impl Quantity {
     }
 
     pub fn convert_to(self, target: Unit) -> Result<Self, UnitError> {
+        if self.unit == target {
+            return Ok(self);
+        }
         if self.unit.dimension() != target.dimension() {
             return Err(UnitError::new("cross-dimension conversion is not allowed"));
         }
-        let delta = self.unit.to_base_pow10() - target.to_base_pow10();
-        let value = self.value.shift_pow10(delta)?;
+        let value = match self.unit.dimension() {
+            Dimension::Length | Dimension::Area | Dimension::Mass | Dimension::Volume => {
+                let source_power = self
+                    .unit
+                    .decimal_power_to_base()
+                    .ok_or_else(|| UnitError::new("unsupported exact conversion"))?;
+                let target_power = target
+                    .decimal_power_to_base()
+                    .ok_or_else(|| UnitError::new("unsupported exact conversion"))?;
+                self.value.shift_pow10(source_power - target_power)?
+            }
+            Dimension::Duration => {
+                let seconds = duration_in_seconds(self.value, self.unit)?;
+                duration_from_seconds(seconds, target)?
+            }
+            Dimension::Temperature => {
+                let celsius = temperature_in_celsius(self.value, self.unit)?;
+                temperature_from_celsius(celsius, target)?
+            }
+        };
         Ok(Self {
             value,
             unit: target,
@@ -197,30 +311,31 @@ impl Quantity {
         if self.unit.dimension() != other.unit.dimension() {
             return Err(UnitError::new("incompatible dimension addition"));
         }
+        if self.unit.dimension() == Dimension::Temperature {
+            return Err(UnitError::new(
+                "adding absolute temperatures is not defined",
+            ));
+        }
         let other_in_self = other.convert_to(self.unit)?;
-        let target_scale = self.value.scale.max(other_in_self.value.scale);
-        let a_factor = 10i128
-            .checked_pow(target_scale - self.value.scale)
-            .ok_or_else(|| UnitError::new("addition scale factor overflow"))?;
-        let b_factor = 10i128
-            .checked_pow(target_scale - other_in_self.value.scale)
-            .ok_or_else(|| UnitError::new("addition scale factor overflow"))?;
-        let a_unscaled = self
-            .value
-            .unscaled
-            .checked_mul(a_factor)
-            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
-        let b_unscaled = other_in_self
-            .value
-            .unscaled
-            .checked_mul(b_factor)
-            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
-        let sum = a_unscaled
-            .checked_add(b_unscaled)
-            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
-        let value = Decimal::new(sum, target_scale)?;
+        let value = self.value.checked_add(other_in_self.value)?;
         Ok(Self {
             value,
+            unit: self.unit,
+        })
+    }
+
+    pub fn subtract(self, other: Self) -> Result<Self, UnitError> {
+        if self.unit.dimension() != other.unit.dimension() {
+            return Err(UnitError::new("incompatible dimension subtraction"));
+        }
+        if self.unit.dimension() == Dimension::Temperature {
+            return Err(UnitError::new(
+                "subtracting absolute temperatures is not defined",
+            ));
+        }
+        let other_in_self = other.convert_to(self.unit)?;
+        Ok(Self {
+            value: self.value.checked_subtract(other_in_self.value)?,
             unit: self.unit,
         })
     }
@@ -243,5 +358,49 @@ impl Quantity {
             value,
             unit: Unit::SquareMetre,
         })
+    }
+}
+
+fn duration_in_seconds(value: Decimal, unit: Unit) -> Result<Decimal, UnitError> {
+    match unit {
+        Unit::Millisecond => value.shift_pow10(-3),
+        Unit::Second => Ok(value),
+        Unit::Minute => value.checked_multiply_integer(60),
+        Unit::Hour => value.checked_multiply_integer(3_600),
+        _ => Err(UnitError::new("unsupported duration unit")),
+    }
+}
+
+fn duration_from_seconds(value: Decimal, unit: Unit) -> Result<Decimal, UnitError> {
+    match unit {
+        Unit::Millisecond => value.shift_pow10(3),
+        Unit::Second => Ok(value),
+        Unit::Minute => value.checked_divide_integer_exact(60),
+        Unit::Hour => value.checked_divide_integer_exact(3_600),
+        _ => Err(UnitError::new("unsupported duration unit")),
+    }
+}
+
+fn temperature_in_celsius(value: Decimal, unit: Unit) -> Result<Decimal, UnitError> {
+    match unit {
+        Unit::Celsius => Ok(value),
+        Unit::Fahrenheit => value
+            .checked_subtract(Decimal::new(32, 0)?)?
+            .checked_multiply_integer(5)?
+            .checked_divide_integer_exact(9),
+        Unit::Kelvin => value.checked_subtract(Decimal::new(27_315, 2)?),
+        _ => Err(UnitError::new("unsupported temperature unit")),
+    }
+}
+
+fn temperature_from_celsius(value: Decimal, unit: Unit) -> Result<Decimal, UnitError> {
+    match unit {
+        Unit::Celsius => Ok(value),
+        Unit::Fahrenheit => value
+            .checked_multiply_integer(9)?
+            .checked_divide_integer_exact(5)?
+            .checked_add(Decimal::new(32, 0)?),
+        Unit::Kelvin => value.checked_add(Decimal::new(27_315, 2)?),
+        _ => Err(UnitError::new("unsupported temperature unit")),
     }
 }
