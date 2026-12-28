@@ -21,6 +21,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | [Bounded records](bounded-records.md) | Experimental internal record API, fixed and flexible layouts, resource limits |
 | [Nested collections](nested-collections.md) | Typed immutable nested-value model and approved source path |
 | [Fixed collections](fixed-collections-preview.md) | Approved array and rectangular matrix grammar |
+| [Typed dictionaries](bounded-dictionaries.md) | Approved text-key lookup, checked updates and ordered key snapshots |
 | [BigDecimal](big-decimal.md) | Approved separate bounded high-precision decimal kind |
 | [Program structure](program-structure.md) | Notes, tasks, private names, several files, add-ons |
 | [Error handling](error-handling.md) | Message shape, `try` / `otherwise`, when to retry, and the candidate `try` implementation |

@@ -1,0 +1,13 @@
+set prices to an empty dictionary of number
+set key "Coffee" of prices to 250
+set key "Tea" of prices to 120
+set key "Coffee" of prices to 275
+set coffee to value of key "Coffee" in prices
+show coffee
+set names to keys of prices
+for each menu_item in names
+    show menu_item
+end for
+remove key "Tea" from prices
+set count to number of keys in prices
+show count

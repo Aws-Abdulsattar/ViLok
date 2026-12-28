@@ -1,4 +1,5 @@
 mod big_decimal;
+mod dictionary;
 mod nested;
 mod parser;
 mod queue;
@@ -28,6 +29,7 @@ enum Kind {
     Fixed(FixedKind),
     Nested(nested::Shape),
     Queue(queue::Shape),
+    Dictionary(ElementKind),
     Record,
 }
 
@@ -43,6 +45,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
         Kind::Fixed(kind) => kind.description(),
         Kind::Nested(_) => "nested collection",
         Kind::Queue(shape) => shape.description(),
+        Kind::Dictionary(_) => "dictionary",
         Kind::Record => "record",
     }
 }
@@ -58,6 +61,7 @@ enum Value {
     Fixed(Rc<RefCell<Fixed>>),
     Nested(Rc<nested::Nested>),
     Queue(Rc<RefCell<queue::Queue>>),
+    Dictionary(Rc<RefCell<dictionary::Dictionary>>),
 }
 
 impl Value {
@@ -75,6 +79,7 @@ impl Value {
             Self::Fixed(v) => Kind::Fixed(v.borrow().kind),
             Self::Nested(v) => Kind::Nested(v.shape),
             Self::Queue(v) => Kind::Queue(v.borrow().shape),
+            Self::Dictionary(v) => Kind::Dictionary(v.borrow().kind),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -98,6 +103,9 @@ impl Value {
                 .display_within(limit)
                 .map_err(|error| error.to_string()),
             Self::Nested(_) => Err("Read a scalar leaf from the nested collection.".into()),
+            Self::Dictionary(_) => {
+                Err("Read a key or a list of keys before using a dictionary as a value.".into())
+            }
             Self::Queue(_) => Err("Dequeue a scalar before using a queue as a value.".into()),
             Self::Fixed(_) => Err("Select an array item or a matrix cell to show.".into()),
             Self::Record(record) => record
@@ -275,6 +283,12 @@ enum Action<'a> {
     QueueCreate(&'a str, queue::Shape),
     QueueEnqueue(&'a str, Term<'a>, Option<Term<'a>>),
     QueueDequeue(&'a str, &'a str),
+    DictionaryCreate(&'a str, ElementKind),
+    DictionarySet(&'a str, Term<'a>, Box<Expression<'a>>),
+    DictionaryGet(&'a str, &'a str, Term<'a>),
+    DictionaryRemove(&'a str, Term<'a>),
+    DictionaryKeys(&'a str, &'a str),
+    DictionaryCount(&'a str, &'a str),
     Keep(&'a str, Expression<'a>),
     RecordCreate(&'a str, Vec<RecordEntry<'a>>),
     RecordSet(&'a str, &'a str, Expression<'a>),
@@ -1484,6 +1498,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Number(number) => Ok(ListElement::decimal(number)),
         Value::Boolean(value) => Ok(ListElement::boolean(value)),
         Value::Nested(_) => Err("An ordinary list cannot hold nested collections.".into()),
+        Value::Dictionary(_) => Err("An ordinary list cannot hold a dictionary.".into()),
         Value::Queue(_) => Err("An ordinary list cannot hold a queue.".into()),
         Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
         Value::Fixed(_) => Err("A list cannot hold a fixed collection.".into()),
@@ -1508,6 +1523,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::Boolean(value) => Ok(RecordValue::boolean(value)),
         Value::BigDecimal(_)
         | Value::Nested(_)
+        | Value::Dictionary(_)
         | Value::Queue(_)
         | Value::Fixed(_)
         | Value::List(_)
@@ -2445,6 +2461,60 @@ impl<'a> Run<'a, '_> {
             skippable: fault.skippable,
         };
         match action {
+            Action::DictionaryCreate(name, kind) => {
+                self.set_value(
+                    name,
+                    Value::Dictionary(Rc::new(RefCell::new(dictionary::Dictionary::new(*kind)))),
+                )
+                .map_err(|why| fail(why.into()))?;
+            }
+            Action::DictionarySet(name, key, expression) => {
+                let key = key.get(&self.values);
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                dictionary::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow_mut()
+                    .set(key, value, &self.list_budget.lists)
+                    .map_err(fail)?;
+            }
+            Action::DictionaryGet(target, name, key) => {
+                self.prepare_value(target).map_err(|why| fail(why.into()))?;
+                let key = key.get(&self.values);
+                let value = dictionary::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow()
+                    .get(key, &self.list_budget.lists)
+                    .map_err(fail)?;
+                self.values.insert(target, value);
+            }
+            Action::DictionaryRemove(name, key) => {
+                let key = key.get(&self.values);
+                dictionary::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow_mut()
+                    .remove(key, &self.list_budget.lists)
+                    .map_err(fail)?;
+            }
+            Action::DictionaryKeys(target, name) => {
+                self.prepare_value(target).map_err(|why| fail(why.into()))?;
+                let keys = dictionary::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow()
+                    .keys(&self.list_budget.lists)
+                    .map_err(fail)?;
+                self.values
+                    .insert(target, Value::List(Rc::new(RefCell::new(keys))));
+            }
+            Action::DictionaryCount(target, name) => {
+                let count = dictionary::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow()
+                    .len();
+                self.set_value(target, Value::Number(Decimal::from(count as i64)))
+                    .map_err(|why| fail(why.into()))?;
+            }
             Action::QueueCreate(name, shape) => {
                 self.set_value(
                     name,
