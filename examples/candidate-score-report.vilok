@@ -1,4 +1,4 @@
-note Candidate core working together: make a summary from three scores.
+note Approved core working together: make a summary from three scores.
 set scores to list of 4, 6, 9
 set adjusted to map scores using add_one
 set passing_scores to filter adjusted using passes

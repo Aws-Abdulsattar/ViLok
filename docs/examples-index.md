@@ -20,8 +20,9 @@ interpreter but not yet approved as stable language behavior.
 | [range-control.vilok](../examples/range-control.vilok) | Candidate ([decisions](decisions.md)) | Candidate ranges and membership |
 | [reading.vilok](../examples/reading.vilok) | Stable | Text and reading examples |
 | [record-basics.vilok](../examples/record-basics.vilok) | Candidate ([decisions](decisions.md)) | Candidate record creation and field updates |
-| [candidate-score-report.vilok](../examples/candidate-score-report.vilok) | Candidate ([decision table](design/core-candidates.md)) | Tasks, records, loops, typed variables and list processing in one report |
-| [response-times.vilok](../examples/response-times.vilok) | Candidate ([semantics](stats-library.md)) | Median, percentile and spread without changing the input |
+| [approved-core-syntax.vilok](../examples/approved-core-syntax.vilok) | Stable ([decisions](decisions.md#core-grammar)) | All eight approved grammar choices, compatibility alias and nearest-loop control |
+| [candidate-score-report.vilok](../examples/candidate-score-report.vilok) | Stable ([decision table](design/core-candidates.md)) | Tasks, records, loops, typed variables and list processing in one report |
+| [response-times.vilok](../examples/response-times.vilok) | Stable ([semantics](stats-library.md)) | Median, percentile and spread without changing the input |
 | [savings.vilok](../examples/savings.vilok) | Stable | Repeat input and savings totals |
 | [shopping.vilok](../examples/shopping.vilok) | Stable | Shopping totals and customer input |
 | [student-marks.vilok](../examples/student-marks.vilok) | Candidate ([decisions](decisions.md)) | Numeric list summaries and sorting |

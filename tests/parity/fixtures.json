@@ -134,5 +134,21 @@
     "stdin": "",
     "expected_ok": false,
     "expected_contains": []
+  },
+  {
+    "name": "approved_core_grammar",
+    "mode": "run",
+    "source": "note Approved core grammar, with the older numeric-loop alias.\nkeep label as text to \"ok\"\nset price as number to 2.50\nshow label\nshow price\nset scores to list of 4, 6, 9\nset doubled to map scores using double\nset passed to filter doubled using passing\nset total as number to 0\nfor each score in passed\n    set total to total + score\nend for\nset item_info to record\n    price: 2.50\n    amount: 0\nend record\nset amount of item_info to total\nshow amount of item_info\nshow median of scores\nshow percentile 90 of scores\nshow spread of scores\nshow modes of scores\ndo announce\n\nshow items 2 through 3 of scores\nrepeat each place from 1 to 3\n    show place\nend repeat\n\nrepeat each place from 5 down to 1 by 2\n    show place\nend repeat\n\nset ready to no\nrepeat while ready is no\n    set ready to yes\nend repeat\nrepeat until ready is yes\n    show \"Runs once\"\nend repeat\ncount from 3 to 1 by 2 as old_place\n    show old_place\nend count\nrepeat each place from 1 to 5\n    if place is 2\n        continue\n    end if\n    if place is 4\n        break\n    end if\n    show place\nend repeat\n\ntask double using amount as number\n    give back amount * 2\nend task\n\ntask passing using score as number\n    give back score is at least 12\nend task\n\ntask announce\n    show \"Done\"\nend task",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "ok",
+      "2.5",
+      "30",
+      "4, 6, 9",
+      "Done",
+      "6, 9",
+      "Runs once"
+    ]
   }
 ]

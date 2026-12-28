@@ -1,14 +1,14 @@
-# Candidate core: decisions for the maintainer
+# Core grammar: approved decisions
 
-This is a proposal, not a change to [the decision log](../decisions.md). A program running on a development branch does not by itself settle its spelling. The approved one-page guide stays unchanged. Each row is a separate decision, so rejecting a spelling need not discard its implementation.
+On 2026-12-29 Sajid approved all eight rows of the [original decision table](https://github.com/sazid63/ViLok/blob/878c5a42f261d1f5f410a432526a4aee6caa4217/docs/design/core-candidates.md). See [the decision log](../decisions.md#core-grammar). Approval applies to these rows only, not the remaining integration roadmap or other proposals. This branch implements the approved choices; release numbering is unchanged.
 
-| Decision | Canonical example proposed | Semantics and compatibility |
+| Decision | Canonical example approved | Semantics and compatibility |
 | --- | --- | --- |
 | Tasks and procedures | `task double using amount as number` / `give back amount * 2` / `end task`; `set price to double using 3`. A no-result procedure uses `do reset_total`. | Separate private frames and check argument kinds before running. No direct or indirect recursion. Do not expose mutable references. Coordinate generic signatures with #202, not a parallel implementation. |
 | Typed bindings | `set price as number to 2.50`; `keep label as text to "ok"` | Keep inference for existing `set`; an annotation checks, never converts. Keep one public number kind; an exact-decimal representation change is not permission to change rounding. |
 | Fixed records | `set item_info to record` / `price: 2.50` / `end record`; `price of item_info`; `set price of item_info to 3` | Named fields have fixed kinds. A dynamic key dictionary is a different type. Grammars such as `median of values` must still allow a record field named `median`. |
 | Collection iteration | `for each score in scores` / `end for` | Each item is local to the loop. Keep the input stable during iteration. `break` and `continue` apply to the nearest loop. |
-| Numeric iteration | `repeat each place from 1 to 3` / `end repeat`; `down to` for descending and `by` for an explicit step. | Closed whole-number endpoints and a positive whole step. Keep implemented `count from` forms compatible during review; do not recommend two new spellings for the same loop. |
+| Numeric iteration | `repeat each place from 1 to 3` / `end repeat`; `down to` for descending and `by` for an explicit step. | Closed whole-number endpoints and a positive whole step. Keep implemented `count from` forms compatible; teach `repeat each` as the canonical spelling. |
 | Conditional repetition | `repeat while ready is yes` before the body; `repeat until ready is yes` tests after the body. | Keep the distinction visible. The unconditional `repeat 3 times` is already approved. |
 | List processing | `set doubled to map scores using double`; `set passed to filter scores using passing`; `items 2 through 4 of scores` | Preserve source order, one-based indexing and the kind of empty output. A mapper currently returns the input element kind; a filter returns yes/no. A first-class iterator, coercion, or nested list is not implied. |
 | Statistics | `median of scores`, `percentile 90 of scores`, `spread of scores`, `modes of scores` | `spread` means maximum minus minimum, not an integer range. Nearest-rank percentiles, not interpolation. No general keyword reservation. See [source semantics](../stats-library.md). |

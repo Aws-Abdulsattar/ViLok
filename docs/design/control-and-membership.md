@@ -1,9 +1,6 @@
 # Control flow ranges and collection membership
 
-**Status: source implementation candidate, not a maintainer-approved language
-decision.** The syntax in this document runs in the normal Rust interpreter
-and WebAssembly engine, but it remains proposal-only until Sajid records the
-wording and scope in `docs/decisions.md`.
+**Status:** Numeric ranges and nearest-loop `break`/`continue` were approved on 2026-12-29; [the decision](../decisions.md#core-grammar) preserves older count-loop spelling for compatibility. Membership below remains provisional.
 
 ## Numeric ranges
 

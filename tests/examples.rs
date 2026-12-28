@@ -100,6 +100,37 @@ fn candidate_score_report_combines_core_syntax_without_modifying_the_input() {
 }
 
 #[test]
+fn approved_core_grammar_runs_all_eight_decisions_and_compatibility_alias() {
+    let output = run("approved-core-syntax.vilok", b"");
+    assert_success(&output);
+    assert_eq!(
+        text(&output.stdout).lines().collect::<Vec<_>>(),
+        [
+            "ok",
+            "2.5",
+            "30",
+            "6",
+            "9",
+            "5",
+            "4, 6, 9",
+            "Done",
+            "6, 9",
+            "1",
+            "2",
+            "3",
+            "5",
+            "3",
+            "1",
+            "Runs once",
+            "3",
+            "1",
+            "1",
+            "3"
+        ]
+    );
+}
+
+#[test]
 fn every_example_checks_without_prompting() {
     let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
     let paths = discover_examples(&examples_dir).unwrap_or_else(|error| panic!("{error}"));

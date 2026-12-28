@@ -1,6 +1,6 @@
-# Numeric statistics: candidate source integration
+# Numeric statistics
 
-The [example](../examples/response-times.vilok) uses the real interpreter. These four forms are **candidates, not approved wording**. They take an existing bounded numeric list and never reorder the original. The three scalar forms need no extra list; modes returns a new list.
+The [example](../examples/response-times.vilok) uses the real interpreter. These four forms are approved on 2026-12-29 in [the core decision](decisions.md#core-grammar). They take an existing bounded numeric list and never reorder the original. The three scalar forms need no extra list; modes returns a new list.
 
 | Expression | Result for `list of 8, 14, 3, 5` | Rule |
 | --- | --- | --- |

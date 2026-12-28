@@ -1,6 +1,6 @@
 # Program structure and reuse
 
-Proposal, not decided. Builds on the `task` idea in [language-proposals.md](../language-proposals.md#4-reusable-instructions). Uses lowercase names with `_` from the [consistency review](language-consistency.md).
+Historical design proposal. The typed scalar task and no-result `do` forms, private scope, acyclic calls and pre-run kind checks were approved on 2026-12-29 in [the core decision](../decisions.md#core-grammar). The wider examples and modules below remain proposals. Builds on the `task` idea in [language-proposals.md](../language-proposals.md#4-reusable-instructions). Uses lowercase names with `_` from the [consistency review](language-consistency.md).
 
 ## How a program grows
 
