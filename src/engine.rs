@@ -1679,6 +1679,9 @@ impl Condition<'_> {
     }
 }
 
+type ActionExecutor<'a, 'io> =
+    fn(&mut Run<'a, 'io>, &usize, &Action<'a>, usize) -> Result<BlockFlow, Fault>;
+
 struct Run<'a, 'io> {
     values: Values<'a>,
     constants: std::collections::HashSet<&'a str>,
@@ -1886,476 +1889,64 @@ impl<'a> Run<'a, '_> {
         Ok(())
     }
 
-    fn block(&mut self, program: &Program<'a>) -> Result<BlockFlow, Fault> {
-        for Step { line, action } in &program.steps {
-            let completed = self.completed;
-            let fail = |fault: Fault| Fault {
-                why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
-                skippable: fault.skippable,
-            };
-            self.count(*line)?;
-            match action {
-                Action::Keep(name, expression) => {
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    self.set_value(name, value.clone())
-                        .map_err(|why| fail(why.into()))?;
-                    self.constants.insert(name);
-                }
-                Action::Set(name, expression) => {
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    self.set_value(name, value)
-                        .map_err(|why| fail(why.into()))?;
-                }
-                Action::ListMap(name, list_name, task_name) => {
-                    let elements = snapshot_list(&self.values, list_name).map_err(fail)?;
-                    let task = self
-                        .tasks
-                        .iter()
-                        .find(|task| task.name == *task_name)
-                        .expect("checked task calls have a definition");
-                    if task.parameters.len() != 1 {
-                        return Err(fail("A list mapping task needs exactly one input.".into()));
-                    }
-                    let mut mapped = Vec::new();
-                    mapped
-                        .try_reserve_exact(elements.len())
-                        .map_err(|_| fail("Not enough memory to map this list.".into()))?;
-                    for element in elements {
-                        let value = value_from_list_element(element);
-                        let mapped_value = self.call_task(task_name, vec![value]).map_err(fail)?;
-                        let element = list_element(mapped_value).map_err(|why| fail(why.into()))?;
-                        mapped.push(element);
-                    }
-                    let value = derived_list(
-                        mapped,
-                        list_element_kind(&self.values, list_name),
-                        &self.list_budget,
-                    )
+    #[inline(never)]
+    fn execute_choice(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::If(condition, yes, no) => {
+                let matched = condition
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
                     .map_err(fail)?;
-                    self.set_value(name, value)
-                        .map_err(|why| fail(why.into()))?;
+                let flow = self.block(if matched { yes } else { no })?;
+                if flow != BlockFlow::Normal {
+                    return Ok(flow);
                 }
-                Action::ListFilter(name, list_name, task_name) => {
-                    let elements = snapshot_list(&self.values, list_name).map_err(fail)?;
-                    let task = self
-                        .tasks
-                        .iter()
-                        .find(|task| task.name == *task_name)
-                        .expect("checked task calls have a definition");
-                    if task.parameters.len() != 1 {
-                        return Err(fail(
-                            "A list filtering task needs exactly one input.".into(),
-                        ));
-                    }
-                    if task.return_kind != Kind::Boolean {
-                        return Err(fail("A list filtering task must return yes or no.".into()));
-                    }
-                    let mut selected = Vec::new();
-                    selected
-                        .try_reserve_exact(elements.len())
-                        .map_err(|_| fail("Not enough memory to filter this list.".into()))?;
-                    for element in elements {
-                        let value = value_from_list_element(element.clone());
-                        let result = self.call_task(task_name, vec![value]).map_err(fail)?;
-                        if matches!(result, Value::Boolean(true)) {
-                            selected.push(element);
-                        }
-                    }
-                    let value = derived_list(
-                        selected,
-                        list_element_kind(&self.values, list_name),
-                        &self.list_budget,
-                    )
-                    .map_err(fail)?;
-                    self.set_value(name, value)
-                        .map_err(|why| fail(why.into()))?;
-                }
-                Action::RecordCreate(name, entries) => {
-                    let mut specs = Vec::new();
-                    let mut fields = Vec::new();
-                    specs
-                        .try_reserve_exact(entries.len())
-                        .map_err(|_| fail("Not enough memory to create this record.".into()))?;
-                    fields
-                        .try_reserve_exact(entries.len())
-                        .map_err(|_| fail("Not enough memory to create this record.".into()))?;
-                    for entry in entries {
-                        let value = entry
-                            .expression
-                            .evaluate(&self.values, self.value_limit, &self.list_budget)
-                            .map_err(fail)?;
-                        let value = record_value(value).map_err(|why| fail(why.into()))?;
-                        specs.push(FieldSpec::new(entry.name, value.kind()));
-                        fields.push(
-                            Record::field(entry.name, value)
-                                .map_err(|error| fail(error.to_string().into()))?,
-                        );
-                    }
-                    let schema = RecordSchema::new(&specs)
-                        .map_err(|error| fail(error.to_string().into()))?;
-                    let record = Record::build_fixed(
-                        schema,
-                        &fields,
-                        RecordLimits::default(),
-                        &self.record_budget,
-                    )
-                    .map_err(|error| fail(error.to_string().into()))?;
-                    self.set_value(name, Value::Record(Rc::new(RefCell::new(record))))
-                        .map_err(|why| fail(why.into()))?;
-                }
-                Action::RecordSet(name, field, expression) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let value = record_value(value).map_err(|why| fail(why.into()))?;
-                    record_value_mut(&mut self.values, name)
-                        .borrow_mut()
-                        .set_field(field, value)
-                        .map_err(|error| fail(error.to_string().into()))?;
-                }
-                Action::RecordClear(name) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    record_value_mut(&mut self.values, name)
-                        .borrow_mut()
-                        .clear();
-                }
-                Action::RecordCopy(name, source_name) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let source = self
-                        .values
-                        .get(source_name)
-                        .cloned()
-                        .ok_or_else(|| fail("The source record could not be found.".into()))?;
-                    let Value::Record(record) = source else {
-                        return Err(fail("The source must be a record.".into()));
-                    };
-                    let record = record.borrow();
-                    let fields = record
-                        .snapshot()
-                        .map_err(|error| fail(error.to_string().into()))?;
-                    let copied = match record.schema() {
-                        Some(schema) => Record::build_fixed(
-                            schema.clone(),
-                            &fields,
-                            RecordLimits::default(),
-                            &self.record_budget,
-                        ),
-                        None => Record::build_flexible(
-                            &fields,
-                            RecordLimits::default(),
-                            &self.record_budget,
-                        ),
-                    }
-                    .map_err(|error| fail(error.to_string().into()))?;
-                    self.set_value(name, Value::Record(Rc::new(RefCell::new(copied))))
-                        .map_err(|why| fail(why.into()))?;
-                }
-                Action::Show(expression) => {
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let text = value
-                        .as_text(self.value_limit, &self.list_budget)
-                        .map_err(|why| fail(why.into()))?;
-                    let wrote = writeln!(self.output, "{text}");
-                    if wrote.is_err() {
-                        let why = self.write_error();
-                        return Err(fail(why.into()));
-                    }
-                }
-                Action::Fail(expression) => {
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let message = value
-                        .as_text(self.value_limit, &self.list_budget)
-                        .map_err(|why| fail(why.into()))?;
-                    if message.trim().is_empty() {
-                        return Err(fail(Fault::skippable(
-                            "Add an error message after 'fail with'.",
-                        )));
-                    }
-                    return Err(fail(Fault::skippable(message)));
-                }
-                Action::Ask(name, kind) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let answer = self.ask(name, *kind).map_err(|why| fail(why.into()))?;
-                    self.set_value(name, answer)
-                        .map_err(|why| fail(why.into()))?;
-                }
-                Action::ListAdd(name, expression) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let element = list_element(value).map_err(|why| fail(why.into()))?;
-                    list_value_mut(&mut self.values, name)
-                        .borrow_mut()
-                        .add(element)
-                        .map_err(|error| fail(error.to_string().into()))?;
-                }
-                Action::ListInsert(name, index, expression) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let index = match index.get(&self.values) {
-                        Value::Number(number) => number.to_i64(),
-                        _ => None,
-                    }
-                    .ok_or_else(|| {
-                        fail(Fault::skippable(
-                            "Use a positive whole number for an item position.",
-                        ))
-                    })?;
-                    if index <= 0 {
-                        return Err(fail(Fault::skippable(
-                            "Use a positive whole number for an item position.",
-                        )));
-                    }
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let element = list_element(value).map_err(|why| fail(why.into()))?;
-                    let zero_index = usize::try_from(index - 1).map_err(|_| {
-                        fail(Fault::skippable(
-                            "Use a positive whole number for an item position.",
-                        ))
-                    })?;
-                    list_value_mut(&mut self.values, name)
-                        .borrow_mut()
-                        .insert(zero_index, element)
-                        .map_err(|error| fail(error.to_string().into()))?;
-                }
-                Action::FixedReplace(name, position, expr) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let fixed = fixed::lookup(&self.values, name).map_err(fail)?;
-                    let offset = fixed
-                        .borrow()
-                        .offset(position, &self.values)
-                        .map_err(fail)?;
-                    let value = expr
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    fixed
-                        .borrow_mut()
-                        .replace(offset, value, &self.list_budget.lists)
-                        .map_err(fail)?;
-                }
-                Action::ListClear(name) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    list_value_mut(&mut self.values, name).borrow_mut().clear();
-                }
-                Action::ListRemove(name, index) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let index = list_index(index.number(&self.values))
-                        .map_err(|why| fail(Fault::skippable(why)))?;
-                    let mut list = list_value_mut(&mut self.values, name).borrow_mut();
-                    let index = checked_list_index(index, list.len())
-                        .map_err(|why| fail(Fault::skippable(why)))?;
-                    list.remove_at(index)
-                        .map_err(|error| fail(error.to_string().into()))?;
-                }
-                Action::ListReplace(name, index, expression) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let index = list_index(index.number(&self.values))
-                        .map_err(|why| fail(Fault::skippable(why)))?;
-                    let list = list_value_mut(&mut self.values, name).borrow();
-                    let index = checked_list_index(index, list.len())
-                        .map_err(|why| fail(Fault::skippable(why)))?;
-                    drop(list);
-                    let value = expression
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let element = list_element(value).map_err(|why| fail(why.into()))?;
-                    list_value_mut(&mut self.values, name)
-                        .borrow_mut()
-                        .replace_at(index, element)
-                        .map_err(|error| fail(error.to_string().into()))?;
-                }
-                Action::ProcedureCall(procedure_name, arguments) => {
-                    let procedure = self
-                        .procedures
-                        .iter()
-                        .find(|procedure| procedure.name == *procedure_name)
-                        .expect("checked procedure calls have a definition");
-                    if self.task_depth >= MAX_TASK_CALL_DEPTH {
-                        return Err(fail("This run reached its task call-depth limit.".into()));
-                    }
-                    let mut argument_values = Vec::new();
-                    for argument in arguments {
-                        argument_values.push(
-                            argument
-                                .evaluate(&self.values, self.value_limit, &self.list_budget)
-                                .map_err(fail)?,
-                        );
-                    }
-                    if argument_values.len() != procedure.parameters.len() {
-                        return Err(fail(
-                            "This task procedure has the wrong number of inputs.".into(),
-                        ));
-                    }
-                    let mut frame = HashMap::new();
-                    for (parameter, value) in procedure.parameters.iter().zip(argument_values) {
-                        if value.kind() != parameter.kind {
-                            return Err(fail(Fault::from(format!(
-                                "Input '{}' for task '{}' has the wrong kind.",
-                                parameter.name, procedure.name
-                            ))));
-                        }
-                        frame.insert(
-                            parameter.name,
-                            private_value(&value, &self.list_budget).map_err(fail)?,
-                        );
-                    }
-                    let caller_values = std::mem::replace(&mut self.values, frame);
-                    let caller_constants = std::mem::take(&mut self.constants);
-                    let caller_task_frame = self.task_frame;
-                    self.task_depth += 1;
-                    self.task_frame = true;
-                    let result = self.block(&procedure.body);
-                    self.task_depth -= 1;
-                    self.task_frame = caller_task_frame;
-                    self.values = caller_values;
-                    self.constants = caller_constants;
-                    result.map_err(|fault| fault.in_call("Procedure", procedure.name))?;
-                }
-                Action::TaskAssign(name, task_name, arguments) => {
-                    let task = self
-                        .tasks
-                        .iter()
-                        .find(|task| task.name == *task_name)
-                        .expect("checked task calls have a definition");
-                    if self.task_depth >= MAX_TASK_CALL_DEPTH {
-                        return Err(fail("This run reached its task call-depth limit.".into()));
-                    }
-                    let mut argument_values = Vec::new();
-                    argument_values
-                        .try_reserve_exact(arguments.len())
-                        .map_err(|_| {
-                            fail("Not enough memory to prepare these task inputs.".into())
-                        })?;
-                    for argument in arguments {
-                        argument_values.push(
-                            argument
-                                .evaluate(&self.values, self.value_limit, &self.list_budget)
-                                .map_err(fail)?,
-                        );
-                    }
-                    if argument_values.len() != task.parameters.len() {
-                        return Err(fail(
-                            "This task call has the wrong number of inputs.".into(),
-                        ));
-                    }
-                    for (parameter, value) in task.parameters.iter().zip(&argument_values) {
-                        if value.kind() != parameter.kind {
-                            return Err(fail(Fault::from(format!(
-                                "Input '{}' for task '{}' has the wrong kind.",
-                                parameter.name, task.name
-                            ))));
-                        }
-                    }
-                    let mut frame = HashMap::new();
-                    frame
-                        .try_reserve(task.parameters.len())
-                        .map_err(|_| fail("Not enough memory to start this task.".into()))?;
-                    for (parameter, value) in task.parameters.iter().zip(argument_values) {
-                        frame.insert(
-                            parameter.name,
-                            private_value(&value, &self.list_budget).map_err(fail)?,
-                        );
-                    }
+            }
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
 
-                    let caller_values = std::mem::replace(&mut self.values, frame);
-                    let caller_constants = std::mem::take(&mut self.constants);
-                    let caller_task_frame = self.task_frame;
-                    self.task_depth += 1;
-                    self.task_frame = true;
-                    let result = self.block(&task.body).and_then(|flow| {
-                        if matches!(flow, BlockFlow::Break | BlockFlow::Continue) {
-                            return Err(Fault::from(
-                                "A task cannot leave through break or continue.",
-                            ));
-                        }
-                        if let BlockFlow::Return(value) = flow {
-                            return Ok(value);
-                        }
-                        self.count(task.return_line)?;
-                        let completed = self.completed;
-                        let value = task
-                            .return_value
-                            .evaluate(&self.values, self.value_limit, &self.list_budget)
-                            .map_err(|fault| Fault {
-                                why: format!(
-                                    "Line {}: {} Steps completed: {completed}.",
-                                    task.return_line, fault.why
-                                ),
-                                skippable: fault.skippable,
-                            })?;
-                        self.completed += 1;
-                        Ok(value)
-                    });
-                    self.task_depth -= 1;
-                    self.task_frame = caller_task_frame;
-                    self.values = caller_values;
-                    self.constants = caller_constants;
-                    let value = result.map_err(|fault| fault.in_call("Task", task.name))?;
-                    if value.kind() != task.return_kind {
-                        return Err(fail(
-                            format!("Task '{}' returned a value of the wrong kind.", task.name)
-                                .into(),
-                        ));
-                    }
-                    self.set_value(name, value)
-                        .map_err(|why| fail(why.into()))?;
+    #[inline(never)]
+    fn execute_repeat(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::Repeat(times, body) => {
+                let total = times
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let Value::Number(total) = total else {
+                    unreachable!("check requires a number here")
+                };
+                let Some(total) = total.to_i64() else {
+                    return Err(fail(Fault::skippable(
+                        "Use a whole number as the repeat count.",
+                    )));
+                };
+                if total < 0 {
+                    return Err(fail(Fault::skippable(
+                        "The repeat count cannot be negative. Use 0 or a positive number.",
+                    )));
                 }
-                Action::If(condition, yes, no) => {
-                    let matched = condition
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let flow = self.block(if matched { yes } else { no })?;
-                    if flow != BlockFlow::Normal {
-                        return Ok(flow);
-                    }
-                }
-                Action::Repeat(times, body) => {
-                    let total = times
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let Value::Number(total) = total else {
-                        unreachable!("check requires a number here")
-                    };
-                    let Some(total) = total.to_i64() else {
-                        return Err(fail(Fault::skippable(
-                            "Use a whole number as the repeat count.",
-                        )));
-                    };
-                    if total < 0 {
-                        return Err(fail(Fault::skippable(
-                            "The repeat count cannot be negative. Use 0 or a positive number.",
-                        )));
-                    }
-                    for round in 0..total {
-                        if round > 0 {
-                            self.count(*line)?;
-                        }
-                        match self.block(body)? {
-                            BlockFlow::Normal => {}
-                            BlockFlow::Continue => continue,
-                            BlockFlow::Break => break,
-                            flow @ BlockFlow::Return(_) => return Ok(flow),
-                        }
-                    }
-                }
-                Action::RepeatWhile(condition, body) => loop {
-                    self.count(*line).map_err(|why| fail(why.into()))?;
-                    let matched = condition
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    if !matched {
-                        break;
+                for round in 0..total {
+                    if round > 0 {
+                        self.count(*line)?;
                     }
                     match self.block(body)? {
                         BlockFlow::Normal => {}
@@ -2363,178 +1954,746 @@ impl<'a> Run<'a, '_> {
                         BlockFlow::Break => break,
                         flow @ BlockFlow::Return(_) => return Ok(flow),
                     }
-                },
-                Action::RepeatUntil(condition, body) => loop {
+                }
+            }
+            Action::RepeatWhile(condition, body) => loop {
+                self.count(*line).map_err(|why| fail(why.into()))?;
+                let matched = condition
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                if !matched {
+                    break;
+                }
+                match self.block(body)? {
+                    BlockFlow::Normal => {}
+                    BlockFlow::Continue => continue,
+                    BlockFlow::Break => break,
+                    flow @ BlockFlow::Return(_) => return Ok(flow),
+                }
+            },
+            Action::RepeatUntil(condition, body) => loop {
+                match self.block(body)? {
+                    BlockFlow::Normal => {}
+                    BlockFlow::Continue => {}
+                    BlockFlow::Break => break,
+                    flow @ BlockFlow::Return(_) => return Ok(flow),
+                }
+                self.count(*line).map_err(|why| fail(why.into()))?;
+                let matched = condition
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                if matched {
+                    break;
+                }
+            },
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    #[inline(never)]
+    fn execute_for(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::ForEach(name, list_name, body) => {
+                let Some(Value::List(list)) = self.values.get(list_name) else {
+                    unreachable!("check requires a list here")
+                };
+                let list = Rc::clone(list);
+                enum VisitFlow {
+                    Break,
+                    Return(Value),
+                    Fault(Fault),
+                }
+                let result = list.borrow().try_for_each(|item| {
+                    self.set_value(name, value_from_list_element(item.clone()))
+                        .map_err(|why| VisitFlow::Fault(why.into()))?;
+                    match self.block(body).map_err(VisitFlow::Fault)? {
+                        BlockFlow::Normal | BlockFlow::Continue => Ok(()),
+                        BlockFlow::Break => Err(VisitFlow::Break),
+                        BlockFlow::Return(value) => Err(VisitFlow::Return(value)),
+                    }
+                });
+                self.values.remove(name);
+                match result {
+                    Ok(()) => {}
+                    Err(IterationError::Budget(error)) => {
+                        return Err(fail(error.to_string().into()));
+                    }
+                    Err(IterationError::Visit(VisitFlow::Break)) => {}
+                    Err(IterationError::Visit(VisitFlow::Return(value))) => {
+                        return Ok(BlockFlow::Return(value));
+                    }
+                    Err(IterationError::Visit(VisitFlow::Fault(error))) => return Err(error),
+                }
+            }
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    #[inline(never)]
+    fn execute_range(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::Range(name, start, end, step, direction, body) => {
+                let start = start
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let end = end
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let step = step
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let (Value::Number(start), Value::Number(end), Value::Number(step)) =
+                    (start, end, step)
+                else {
+                    unreachable!("check requires whole numbers here");
+                };
+                let Some(mut current) = start.to_i64() else {
+                    return Err(fail(Fault::skippable(
+                        "The range start must be a whole number.",
+                    )));
+                };
+                let Some(end) = end.to_i64() else {
+                    return Err(fail(Fault::skippable(
+                        "The range end must be a whole number.",
+                    )));
+                };
+                let Some(step) = step.to_i64() else {
+                    return Err(fail(Fault::skippable(
+                        "The range step must be a whole number.",
+                    )));
+                };
+                if step <= 0 {
+                    return Err(fail(Fault::skippable(
+                        "The range step must be more than zero. Use a positive step.",
+                    )));
+                }
+                loop {
+                    let in_range = match direction {
+                        RangeDirection::Ascending => current <= end,
+                        RangeDirection::Descending => current >= end,
+                    };
+                    if !in_range {
+                        break;
+                    }
+                    self.set_value(
+                        name,
+                        Value::Number(
+                            Decimal::parse(&current.to_string())
+                                .expect("i64 range is valid decimal syntax"),
+                        ),
+                    )
+                    .map_err(|why| fail(why.into()))?;
                     match self.block(body)? {
                         BlockFlow::Normal => {}
                         BlockFlow::Continue => {}
                         BlockFlow::Break => break,
                         flow @ BlockFlow::Return(_) => return Ok(flow),
                     }
-                    self.count(*line).map_err(|why| fail(why.into()))?;
-                    let matched = condition
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    if matched {
+                    if current == end {
                         break;
                     }
-                },
-                Action::ForEach(name, list_name, body) => {
-                    let Some(Value::List(list)) = self.values.get(list_name) else {
-                        unreachable!("check requires a list here")
+                    let next = match direction {
+                        RangeDirection::Ascending => current.checked_add(step),
+                        RangeDirection::Descending => current.checked_sub(step),
                     };
-                    let list = Rc::clone(list);
-                    enum VisitFlow {
-                        Break,
-                        Return(Value),
-                        Fault(Fault),
+                    let Some(next) = next else {
+                        return Err(fail(Fault::skippable(
+                            "The range step overflowed the supported number range.",
+                        )));
+                    };
+                    current = next;
+                }
+                self.values.remove(name);
+            }
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    #[inline(never)]
+    fn execute_try(
+        &mut self,
+        _line: &usize,
+        action: &Action<'a>,
+        _completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        match action {
+            Action::Try(body, handler) => match self.block(body) {
+                Ok(BlockFlow::Normal) => {}
+                Ok(flow @ BlockFlow::Return(_)) => return Ok(flow),
+                Ok(flow) => return Ok(flow),
+                // Steps that finished before the failure stay done. Only a
+                // skippable failure runs the handler, and only once.
+                Err(fault) if fault.skippable => {
+                    let previous = self.values.insert(
+                        "__vilok_error_message",
+                        Value::Text(fault.why.clone().into()),
+                    );
+                    let result = self.block(handler);
+                    match previous {
+                        Some(value) => {
+                            self.values.insert("__vilok_error_message", value);
+                        }
+                        None => {
+                            self.values.remove("__vilok_error_message");
+                        }
                     }
-                    let result = list.borrow().try_for_each(|item| {
-                        self.set_value(name, value_from_list_element(item.clone()))
-                            .map_err(|why| VisitFlow::Fault(why.into()))?;
-                        match self.block(body).map_err(VisitFlow::Fault)? {
-                            BlockFlow::Normal | BlockFlow::Continue => Ok(()),
-                            BlockFlow::Break => Err(VisitFlow::Break),
-                            BlockFlow::Return(value) => Err(VisitFlow::Return(value)),
-                        }
-                    });
-                    self.values.remove(name);
-                    match result {
-                        Ok(()) => {}
-                        Err(IterationError::Budget(error)) => {
-                            return Err(fail(error.to_string().into()));
-                        }
-                        Err(IterationError::Visit(VisitFlow::Break)) => {}
-                        Err(IterationError::Visit(VisitFlow::Return(value))) => {
-                            return Ok(BlockFlow::Return(value));
-                        }
-                        Err(IterationError::Visit(VisitFlow::Fault(error))) => return Err(error),
+                    let flow = result?;
+                    if flow != BlockFlow::Normal {
+                        return Ok(flow);
                     }
                 }
-                Action::Range(name, start, end, step, direction, body) => {
-                    let start = start
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let end = end
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let step = step
-                        .evaluate(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let (Value::Number(start), Value::Number(end), Value::Number(step)) =
-                        (start, end, step)
-                    else {
-                        unreachable!("check requires whole numbers here");
-                    };
-                    let Some(mut current) = start.to_i64() else {
-                        return Err(fail(Fault::skippable(
-                            "The range start must be a whole number.",
-                        )));
-                    };
-                    let Some(end) = end.to_i64() else {
-                        return Err(fail(Fault::skippable(
-                            "The range end must be a whole number.",
-                        )));
-                    };
-                    let Some(step) = step.to_i64() else {
-                        return Err(fail(Fault::skippable(
-                            "The range step must be a whole number.",
-                        )));
-                    };
-                    if step <= 0 {
-                        return Err(fail(Fault::skippable(
-                            "The range step must be more than zero. Use a positive step.",
-                        )));
+                Err(fault) => return Err(fault),
+            },
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    #[inline(never)]
+    fn execute_procedure(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::ProcedureCall(procedure_name, arguments) => {
+                let procedure = self
+                    .procedures
+                    .iter()
+                    .find(|procedure| procedure.name == *procedure_name)
+                    .expect("checked procedure calls have a definition");
+                if self.task_depth >= MAX_TASK_CALL_DEPTH {
+                    return Err(fail("This run reached its task call-depth limit.".into()));
+                }
+                let mut argument_values = Vec::new();
+                for argument in arguments {
+                    argument_values.push(
+                        argument
+                            .evaluate(&self.values, self.value_limit, &self.list_budget)
+                            .map_err(fail)?,
+                    );
+                }
+                if argument_values.len() != procedure.parameters.len() {
+                    return Err(fail(
+                        "This task procedure has the wrong number of inputs.".into(),
+                    ));
+                }
+                let mut frame = HashMap::new();
+                for (parameter, value) in procedure.parameters.iter().zip(argument_values) {
+                    if value.kind() != parameter.kind {
+                        return Err(fail(Fault::from(format!(
+                            "Input '{}' for task '{}' has the wrong kind.",
+                            parameter.name, procedure.name
+                        ))));
                     }
-                    loop {
-                        let in_range = match direction {
-                            RangeDirection::Ascending => current <= end,
-                            RangeDirection::Descending => current >= end,
-                        };
-                        if !in_range {
-                            break;
-                        }
-                        self.set_value(
-                            name,
-                            Value::Number(
-                                Decimal::parse(&current.to_string())
-                                    .expect("i64 range is valid decimal syntax"),
+                    frame.insert(
+                        parameter.name,
+                        private_value(&value, &self.list_budget).map_err(fail)?,
+                    );
+                }
+                let caller_values = std::mem::replace(&mut self.values, frame);
+                let caller_constants = std::mem::take(&mut self.constants);
+                let caller_task_frame = self.task_frame;
+                self.task_depth += 1;
+                self.task_frame = true;
+                let result = self.block(&procedure.body);
+                self.task_depth -= 1;
+                self.task_frame = caller_task_frame;
+                self.values = caller_values;
+                self.constants = caller_constants;
+                result.map_err(|fault| fault.in_call("Procedure", procedure.name))?;
+            }
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    #[inline(never)]
+    fn execute_task_assign(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::TaskAssign(name, task_name, arguments) => {
+                let task = self
+                    .tasks
+                    .iter()
+                    .find(|task| task.name == *task_name)
+                    .expect("checked task calls have a definition");
+                if self.task_depth >= MAX_TASK_CALL_DEPTH {
+                    return Err(fail("This run reached its task call-depth limit.".into()));
+                }
+                let mut argument_values = Vec::new();
+                argument_values
+                    .try_reserve_exact(arguments.len())
+                    .map_err(|_| fail("Not enough memory to prepare these task inputs.".into()))?;
+                for argument in arguments {
+                    argument_values.push(
+                        argument
+                            .evaluate(&self.values, self.value_limit, &self.list_budget)
+                            .map_err(fail)?,
+                    );
+                }
+                if argument_values.len() != task.parameters.len() {
+                    return Err(fail(
+                        "This task call has the wrong number of inputs.".into(),
+                    ));
+                }
+                for (parameter, value) in task.parameters.iter().zip(&argument_values) {
+                    if value.kind() != parameter.kind {
+                        return Err(fail(Fault::from(format!(
+                            "Input '{}' for task '{}' has the wrong kind.",
+                            parameter.name, task.name
+                        ))));
+                    }
+                }
+                let mut frame = HashMap::new();
+                frame
+                    .try_reserve(task.parameters.len())
+                    .map_err(|_| fail("Not enough memory to start this task.".into()))?;
+                for (parameter, value) in task.parameters.iter().zip(argument_values) {
+                    frame.insert(
+                        parameter.name,
+                        private_value(&value, &self.list_budget).map_err(fail)?,
+                    );
+                }
+
+                let caller_values = std::mem::replace(&mut self.values, frame);
+                let caller_constants = std::mem::take(&mut self.constants);
+                let caller_task_frame = self.task_frame;
+                self.task_depth += 1;
+                self.task_frame = true;
+                let result = self.block(&task.body).and_then(|flow| {
+                    if matches!(flow, BlockFlow::Break | BlockFlow::Continue) {
+                        return Err(Fault::from(
+                            "A task cannot leave through break or continue.",
+                        ));
+                    }
+                    if let BlockFlow::Return(value) = flow {
+                        return Ok(value);
+                    }
+                    self.count(task.return_line)?;
+                    let completed = self.completed;
+                    let value = task
+                        .return_value
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|fault| Fault {
+                            why: format!(
+                                "Line {}: {} Steps completed: {completed}.",
+                                task.return_line, fault.why
                             ),
-                        )
-                        .map_err(|why| fail(why.into()))?;
-                        match self.block(body)? {
-                            BlockFlow::Normal => {}
-                            BlockFlow::Continue => {}
-                            BlockFlow::Break => break,
-                            flow @ BlockFlow::Return(_) => return Ok(flow),
-                        }
-                        if current == end {
-                            break;
-                        }
-                        let next = match direction {
-                            RangeDirection::Ascending => current.checked_add(step),
-                            RangeDirection::Descending => current.checked_sub(step),
-                        };
-                        let Some(next) = next else {
-                            return Err(fail(Fault::skippable(
-                                "The range step overflowed the supported number range.",
-                            )));
-                        };
-                        current = next;
-                    }
-                    self.values.remove(name);
+                            skippable: fault.skippable,
+                        })?;
+                    self.completed += 1;
+                    Ok(value)
+                });
+                self.task_depth -= 1;
+                self.task_frame = caller_task_frame;
+                self.values = caller_values;
+                self.constants = caller_constants;
+                let value = result.map_err(|fault| fault.in_call("Task", task.name))?;
+                if value.kind() != task.return_kind {
+                    return Err(fail(
+                        format!("Task '{}' returned a value of the wrong kind.", task.name).into(),
+                    ));
                 }
-                Action::Break => return Ok(BlockFlow::Break),
-                Action::Continue => return Ok(BlockFlow::Continue),
-                Action::GiveBack(expression) => {
-                    let value = expression
+                self.set_value(name, value)
+                    .map_err(|why| fail(why.into()))?;
+            }
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    #[inline(never)]
+    fn execute_list_task(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::ListMap(name, list_name, task_name) => {
+                let elements = snapshot_list(&self.values, list_name).map_err(fail)?;
+                let task = self
+                    .tasks
+                    .iter()
+                    .find(|task| task.name == *task_name)
+                    .expect("checked task calls have a definition");
+                if task.parameters.len() != 1 {
+                    return Err(fail("A list mapping task needs exactly one input.".into()));
+                }
+                let mut mapped = Vec::new();
+                mapped
+                    .try_reserve_exact(elements.len())
+                    .map_err(|_| fail("Not enough memory to map this list.".into()))?;
+                for element in elements {
+                    let value = value_from_list_element(element);
+                    let mapped_value = self.call_task(task_name, vec![value]).map_err(fail)?;
+                    let element = list_element(mapped_value).map_err(|why| fail(why.into()))?;
+                    mapped.push(element);
+                }
+                let value = derived_list(
+                    mapped,
+                    list_element_kind(&self.values, list_name),
+                    &self.list_budget,
+                )
+                .map_err(fail)?;
+                self.set_value(name, value)
+                    .map_err(|why| fail(why.into()))?;
+            }
+            Action::ListFilter(name, list_name, task_name) => {
+                let elements = snapshot_list(&self.values, list_name).map_err(fail)?;
+                let task = self
+                    .tasks
+                    .iter()
+                    .find(|task| task.name == *task_name)
+                    .expect("checked task calls have a definition");
+                if task.parameters.len() != 1 {
+                    return Err(fail(
+                        "A list filtering task needs exactly one input.".into(),
+                    ));
+                }
+                if task.return_kind != Kind::Boolean {
+                    return Err(fail("A list filtering task must return yes or no.".into()));
+                }
+                let mut selected = Vec::new();
+                selected
+                    .try_reserve_exact(elements.len())
+                    .map_err(|_| fail("Not enough memory to filter this list.".into()))?;
+                for element in elements {
+                    let value = value_from_list_element(element.clone());
+                    let result = self.call_task(task_name, vec![value]).map_err(fail)?;
+                    if matches!(result, Value::Boolean(true)) {
+                        selected.push(element);
+                    }
+                }
+                let value = derived_list(
+                    selected,
+                    list_element_kind(&self.values, list_name),
+                    &self.list_budget,
+                )
+                .map_err(fail)?;
+                self.set_value(name, value)
+                    .map_err(|why| fail(why.into()))?;
+            }
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    #[inline(never)]
+    fn execute_plain(
+        &mut self,
+        line: &usize,
+        action: &Action<'a>,
+        completed: usize,
+    ) -> Result<BlockFlow, Fault> {
+        let fail = |fault: Fault| Fault {
+            why: format!("Line {line}: {} Steps completed: {completed}.", fault.why),
+            skippable: fault.skippable,
+        };
+        match action {
+            Action::Keep(name, expression) => {
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                self.set_value(name, value.clone())
+                    .map_err(|why| fail(why.into()))?;
+                self.constants.insert(name);
+            }
+            Action::Set(name, expression) => {
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                self.set_value(name, value)
+                    .map_err(|why| fail(why.into()))?;
+            }
+            Action::RecordCreate(name, entries) => {
+                let mut specs = Vec::new();
+                let mut fields = Vec::new();
+                specs
+                    .try_reserve_exact(entries.len())
+                    .map_err(|_| fail("Not enough memory to create this record.".into()))?;
+                fields
+                    .try_reserve_exact(entries.len())
+                    .map_err(|_| fail("Not enough memory to create this record.".into()))?;
+                for entry in entries {
+                    let value = entry
+                        .expression
                         .evaluate(&self.values, self.value_limit, &self.list_budget)
                         .map_err(fail)?;
-                    return Ok(BlockFlow::Return(value));
+                    let value = record_value(value).map_err(|why| fail(why.into()))?;
+                    specs.push(FieldSpec::new(entry.name, value.kind()));
+                    fields.push(
+                        Record::field(entry.name, value)
+                            .map_err(|error| fail(error.to_string().into()))?,
+                    );
                 }
-                Action::TextReplace(name, old, new) => {
-                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
-                    let old = old
-                        .text(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let new = new
-                        .text(&self.values, self.value_limit, &self.list_budget)
-                        .map_err(fail)?;
-                    let Some(Value::Text(current)) = self.values.get(name) else {
-                        unreachable!("check requires text here")
-                    };
-                    let changed =
-                        replace_every(current, &old, &new, self.value_limit).map_err(fail)?;
-                    self.set_value(name, Value::Text(changed.into()))
-                        .map_err(|why| fail(why.into()))?;
+                let schema =
+                    RecordSchema::new(&specs).map_err(|error| fail(error.to_string().into()))?;
+                let record = Record::build_fixed(
+                    schema,
+                    &fields,
+                    RecordLimits::default(),
+                    &self.record_budget,
+                )
+                .map_err(|error| fail(error.to_string().into()))?;
+                self.set_value(name, Value::Record(Rc::new(RefCell::new(record))))
+                    .map_err(|why| fail(why.into()))?;
+            }
+            Action::RecordSet(name, field, expression) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let value = record_value(value).map_err(|why| fail(why.into()))?;
+                record_value_mut(&mut self.values, name)
+                    .borrow_mut()
+                    .set_field(field, value)
+                    .map_err(|error| fail(error.to_string().into()))?;
+            }
+            Action::RecordClear(name) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                record_value_mut(&mut self.values, name)
+                    .borrow_mut()
+                    .clear();
+            }
+            Action::RecordCopy(name, source_name) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let source = self
+                    .values
+                    .get(source_name)
+                    .cloned()
+                    .ok_or_else(|| fail("The source record could not be found.".into()))?;
+                let Value::Record(record) = source else {
+                    return Err(fail("The source must be a record.".into()));
+                };
+                let record = record.borrow();
+                let fields = record
+                    .snapshot()
+                    .map_err(|error| fail(error.to_string().into()))?;
+                let copied = match record.schema() {
+                    Some(schema) => Record::build_fixed(
+                        schema.clone(),
+                        &fields,
+                        RecordLimits::default(),
+                        &self.record_budget,
+                    ),
+                    None => Record::build_flexible(
+                        &fields,
+                        RecordLimits::default(),
+                        &self.record_budget,
+                    ),
                 }
-                Action::Try(body, handler) => match self.block(body) {
-                    Ok(BlockFlow::Normal) => {}
-                    Ok(flow @ BlockFlow::Return(_)) => return Ok(flow),
-                    Ok(flow) => return Ok(flow),
-                    // Steps that finished before the failure stay done. Only a
-                    // skippable failure runs the handler, and only once.
-                    Err(fault) if fault.skippable => {
-                        let previous = self.values.insert(
-                            "__vilok_error_message",
-                            Value::Text(fault.why.clone().into()),
-                        );
-                        let result = self.block(handler);
-                        match previous {
-                            Some(value) => {
-                                self.values.insert("__vilok_error_message", value);
-                            }
-                            None => {
-                                self.values.remove("__vilok_error_message");
-                            }
-                        }
-                        let flow = result?;
-                        if flow != BlockFlow::Normal {
-                            return Ok(flow);
-                        }
-                    }
-                    Err(fault) => return Err(fault),
-                },
+                .map_err(|error| fail(error.to_string().into()))?;
+                self.set_value(name, Value::Record(Rc::new(RefCell::new(copied))))
+                    .map_err(|why| fail(why.into()))?;
+            }
+            Action::Show(expression) => {
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let text = value
+                    .as_text(self.value_limit, &self.list_budget)
+                    .map_err(|why| fail(why.into()))?;
+                let wrote = writeln!(self.output, "{text}");
+                if wrote.is_err() {
+                    let why = self.write_error();
+                    return Err(fail(why.into()));
+                }
+            }
+            Action::Fail(expression) => {
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let message = value
+                    .as_text(self.value_limit, &self.list_budget)
+                    .map_err(|why| fail(why.into()))?;
+                if message.trim().is_empty() {
+                    return Err(fail(Fault::skippable(
+                        "Add an error message after 'fail with'.",
+                    )));
+                }
+                return Err(fail(Fault::skippable(message)));
+            }
+            Action::Ask(name, kind) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let answer = self.ask(name, *kind).map_err(|why| fail(why.into()))?;
+                self.set_value(name, answer)
+                    .map_err(|why| fail(why.into()))?;
+            }
+            Action::ListAdd(name, expression) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let element = list_element(value).map_err(|why| fail(why.into()))?;
+                list_value_mut(&mut self.values, name)
+                    .borrow_mut()
+                    .add(element)
+                    .map_err(|error| fail(error.to_string().into()))?;
+            }
+            Action::ListInsert(name, index, expression) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let index = match index.get(&self.values) {
+                    Value::Number(number) => number.to_i64(),
+                    _ => None,
+                }
+                .ok_or_else(|| {
+                    fail(Fault::skippable(
+                        "Use a positive whole number for an item position.",
+                    ))
+                })?;
+                if index <= 0 {
+                    return Err(fail(Fault::skippable(
+                        "Use a positive whole number for an item position.",
+                    )));
+                }
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let element = list_element(value).map_err(|why| fail(why.into()))?;
+                let zero_index = usize::try_from(index - 1).map_err(|_| {
+                    fail(Fault::skippable(
+                        "Use a positive whole number for an item position.",
+                    ))
+                })?;
+                list_value_mut(&mut self.values, name)
+                    .borrow_mut()
+                    .insert(zero_index, element)
+                    .map_err(|error| fail(error.to_string().into()))?;
+            }
+            Action::FixedReplace(name, position, expr) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let fixed = fixed::lookup(&self.values, name).map_err(fail)?;
+                let offset = fixed
+                    .borrow()
+                    .offset(position, &self.values)
+                    .map_err(fail)?;
+                let value = expr
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                fixed
+                    .borrow_mut()
+                    .replace(offset, value, &self.list_budget.lists)
+                    .map_err(fail)?;
+            }
+            Action::ListClear(name) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                list_value_mut(&mut self.values, name).borrow_mut().clear();
+            }
+            Action::ListRemove(name, index) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let index = list_index(index.number(&self.values))
+                    .map_err(|why| fail(Fault::skippable(why)))?;
+                let mut list = list_value_mut(&mut self.values, name).borrow_mut();
+                let index = checked_list_index(index, list.len())
+                    .map_err(|why| fail(Fault::skippable(why)))?;
+                list.remove_at(index)
+                    .map_err(|error| fail(error.to_string().into()))?;
+            }
+            Action::ListReplace(name, index, expression) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let index = list_index(index.number(&self.values))
+                    .map_err(|why| fail(Fault::skippable(why)))?;
+                let list = list_value_mut(&mut self.values, name).borrow();
+                let index = checked_list_index(index, list.len())
+                    .map_err(|why| fail(Fault::skippable(why)))?;
+                drop(list);
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let element = list_element(value).map_err(|why| fail(why.into()))?;
+                list_value_mut(&mut self.values, name)
+                    .borrow_mut()
+                    .replace_at(index, element)
+                    .map_err(|error| fail(error.to_string().into()))?;
+            }
+            Action::Break => return Ok(BlockFlow::Break),
+            Action::Continue => return Ok(BlockFlow::Continue),
+            Action::GiveBack(expression) => {
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                return Ok(BlockFlow::Return(value));
+            }
+            Action::TextReplace(name, old, new) => {
+                self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                let old = old
+                    .text(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let new = new
+                    .text(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                let Some(Value::Text(current)) = self.values.get(name) else {
+                    unreachable!("check requires text here")
+                };
+                let changed = replace_every(current, &old, &new, self.value_limit).map_err(fail)?;
+                self.set_value(name, Value::Text(changed.into()))
+                    .map_err(|why| fail(why.into()))?;
+            }
+            _ => unreachable!("action dispatcher"),
+        }
+        Ok(BlockFlow::Normal)
+    }
+
+    fn block(&mut self, program: &Program<'a>) -> Result<BlockFlow, Fault> {
+        for Step { line, action } in &program.steps {
+            let completed = self.completed;
+            self.count(*line)?;
+            let execute: ActionExecutor<'a, '_> = match action {
+                Action::If(..) => Self::execute_choice,
+                Action::Repeat(..) | Action::RepeatWhile(..) | Action::RepeatUntil(..) => {
+                    Self::execute_repeat
+                }
+                Action::ForEach(..) => Self::execute_for,
+                Action::Range(..) => Self::execute_range,
+                Action::Try(..) => Self::execute_try,
+                Action::ProcedureCall(..) => Self::execute_procedure,
+                Action::TaskAssign(..) => Self::execute_task_assign,
+                Action::ListMap(..) | Action::ListFilter(..) => Self::execute_list_task,
+                _ => Self::execute_plain,
+            };
+            let flow = execute(self, line, action, completed)?;
+            if flow != BlockFlow::Normal {
+                return Ok(flow);
             }
             self.completed += 1;
         }

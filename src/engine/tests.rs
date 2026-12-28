@@ -586,6 +586,35 @@ fn accepts_one_million_steps_and_stops_before_the_next() {
 }
 
 #[test]
+fn deeply_nested_and_unmatched_blocks_fit_small_stack() {
+    std::thread::Builder::new()
+        .name("bounded-block-parser".into())
+        .stack_size(512 * 1024)
+        .spawn(|| {
+            rejects(&"repeat 1 times\n".repeat(33), "32 levels");
+            rejects(&"repeat 1 times\n".repeat(32), "end repeat");
+            rejects("if 1 is 1\nshow 2", "end if");
+            rejects("repeat 3 times\nend if", "end repeat");
+            rejects("if 1 is 1\notherwise\notherwise\nend if", "end if");
+            let repeats = format!(
+                "{}show 7\n{}",
+                "repeat 1 times\n".repeat(32),
+                "end repeat\n".repeat(32)
+            );
+            assert_eq!(run(&repeats, ""), "7\n");
+            let choices = format!(
+                "{}show 8\n{}",
+                "if 1 is 1\n".repeat(32),
+                "end if\n".repeat(32)
+            );
+            assert_eq!(run(&choices, ""), "8\n");
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn accepts_exactly_32_nested_blocks() {
     let mut source = "repeat 0 times\n".repeat(32);
     source.push_str(&"end repeat\n".repeat(32));
