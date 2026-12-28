@@ -7,7 +7,7 @@ They never print, run a task, start a thread or access a device.
 ## Proposed wording
 
 Each line below is one statement. Angle brackets mark placeholders.
-These forms need maintainer approval and cannot run in the interpreter.
+These forms remain candidate-only and need explicit maintainer approval before becoming the default grammar. They run in the shared interpreter only with the opt-in Cargo feature `candidate-queues`.
 
 ```text
 set <name> to an empty queue of <kind>
@@ -64,9 +64,17 @@ Priority insertion finds the end of the equal-priority group by binary
 search and may move O(n) entries. This avoids a tie counter that could wrap.
 Repeated high priorities can delay lower priorities indefinitely.
 
-The limits cover logical contents per queue. They exclude spare allocation,
-input evaluation and other queues. A future interpreter would need to enforce
-aggregate run budgets, validate names and reserve result storage before
-removal. This proposal adds no parser, runtime or guide changes.
+The source preview reuses this storage and the ordinary list run ledger. Each retained entry carries one live-element reservation plus its UTF-8 text bytes; the reservation follows priority order and releases on dequeue, failed insertion or drop. FIFO enqueue/dequeue charge visits plus copied text; priority insertion also charges the current length before moving items. These shared cumulative work charges are not refunded. Per-queue item and text limits and aggregate run limits stop the run; an empty dequeue is a catchable data failure. The target is checked and its variable storage reserved before removal. These are logical limits, not a bound on allocator overhead. No host capability is added.
 
 Run the examples and boundary tests with `cargo test --locked --test queue_prototype`.
+
+## Run the candidate preview
+
+```text
+cargo run --locked --features candidate-queues -- check docs/design/queue-preview.vilok
+cargo run --locked --features candidate-queues -- run docs/design/queue-preview.vilok
+```
+
+The [source example](queue-preview.vilok) prints `first`, `second`, `proof`, `cover`, `draft`, then `empty`. Native CLI and playground use the same engine. Default builds reject the new forms, and no script can activate the build feature.
+
+Queue source work reuses the original completed design and prototype contributed in #130. This preview does not reopen or claim the contributor's issue, and does not imply that the wording is official.

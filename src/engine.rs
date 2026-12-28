@@ -1,6 +1,7 @@
 mod big_decimal;
 mod nested;
 mod parser;
+mod queue;
 use crate::big_decimal_prototype::{BigDecimal, Limits as BigLimits};
 use big_decimal::{EvalBudget, big_fault};
 mod fixed;
@@ -26,6 +27,7 @@ enum Kind {
     List(ElementKind),
     Fixed(FixedKind),
     Nested(nested::Shape),
+    Queue(queue::Shape),
     Record,
 }
 
@@ -40,6 +42,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
         Kind::List(ElementKind::Boolean) => "list of booleans",
         Kind::Fixed(kind) => kind.description(),
         Kind::Nested(_) => "nested collection",
+        Kind::Queue(shape) => shape.description(),
         Kind::Record => "record",
     }
 }
@@ -54,6 +57,7 @@ enum Value {
     Record(Rc<RefCell<Record>>),
     Fixed(Rc<RefCell<Fixed>>),
     Nested(Rc<nested::Nested>),
+    Queue(Rc<RefCell<queue::Queue>>),
 }
 
 impl Value {
@@ -70,6 +74,7 @@ impl Value {
             ),
             Self::Fixed(v) => Kind::Fixed(v.borrow().kind),
             Self::Nested(v) => Kind::Nested(v.shape),
+            Self::Queue(v) => Kind::Queue(v.borrow().shape),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -93,6 +98,7 @@ impl Value {
                 .display_within(limit)
                 .map_err(|error| error.to_string()),
             Self::Nested(_) => Err("Read a scalar leaf from the nested collection.".into()),
+            Self::Queue(_) => Err("Dequeue a scalar before using a queue as a value.".into()),
             Self::Fixed(_) => Err("Select an array item or a matrix cell to show.".into()),
             Self::Record(record) => record
                 .borrow()
@@ -266,6 +272,9 @@ enum Condition<'a> {
 
 enum Action<'a> {
     Set(&'a str, Expression<'a>),
+    QueueCreate(&'a str, queue::Shape),
+    QueueEnqueue(&'a str, Term<'a>, Option<Term<'a>>),
+    QueueDequeue(&'a str, &'a str),
     Keep(&'a str, Expression<'a>),
     RecordCreate(&'a str, Vec<RecordEntry<'a>>),
     RecordSet(&'a str, &'a str, Expression<'a>),
@@ -1475,6 +1484,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Number(number) => Ok(ListElement::decimal(number)),
         Value::Boolean(value) => Ok(ListElement::boolean(value)),
         Value::Nested(_) => Err("An ordinary list cannot hold nested collections.".into()),
+        Value::Queue(_) => Err("An ordinary list cannot hold a queue.".into()),
         Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
         Value::Fixed(_) => Err("A list cannot hold a fixed collection.".into()),
         Value::List(_) => Err("Lists cannot contain other lists.".into()),
@@ -1498,6 +1508,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::Boolean(value) => Ok(RecordValue::boolean(value)),
         Value::BigDecimal(_)
         | Value::Nested(_)
+        | Value::Queue(_)
         | Value::Fixed(_)
         | Value::List(_)
         | Value::Record(_) => Err(
@@ -1713,7 +1724,7 @@ impl<'a> Run<'a, '_> {
             Ok(())
         }
     }
-    fn set_value(&mut self, name: &'a str, value: Value) -> Result<(), String> {
+    fn prepare_value(&mut self, name: &'a str) -> Result<(), String> {
         if self.constants.contains(name) {
             return Err(format!(
                 "'{name}' is a constant and cannot be changed. Use 'set' with a different name."
@@ -1729,6 +1740,10 @@ impl<'a> Run<'a, '_> {
                 .try_reserve(1)
                 .map_err(|_| "Not enough memory to store this value.".to_string())?;
         }
+        Ok(())
+    }
+    fn set_value(&mut self, name: &'a str, value: Value) -> Result<(), String> {
+        self.prepare_value(name)?;
         self.values.insert(name, value);
         Ok(())
     }
@@ -2430,6 +2445,33 @@ impl<'a> Run<'a, '_> {
             skippable: fault.skippable,
         };
         match action {
+            Action::QueueCreate(name, shape) => {
+                self.set_value(
+                    name,
+                    Value::Queue(Rc::new(RefCell::new(queue::Queue::new(*shape)))),
+                )
+                .map_err(|why| fail(why.into()))?;
+            }
+            Action::QueueEnqueue(name, value, priority) => {
+                let value = value.get(&self.values);
+                let priority = priority.as_ref().map(|t| t.number(&self.values));
+                queue::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow_mut()
+                    .enqueue(value, priority, &self.list_budget.lists)
+                    .map_err(fail)?;
+            }
+            Action::QueueDequeue(target, name) => {
+                // Reserve target capacity before mutating queue order or contents.
+                self.prepare_value(target).map_err(|why| fail(why.into()))?;
+                let result = queue::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow_mut()
+                    .dequeue(&self.list_budget.lists)
+                    .map_err(fail)?;
+                self.values.insert(target, result);
+            }
+
             Action::Keep(name, expression) => {
                 let value = expression
                     .evaluate(&self.values, self.value_limit, &self.list_budget)

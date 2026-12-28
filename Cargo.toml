@@ -13,3 +13,5 @@ candidate-big-decimal = []
 # Proposed fixed-shape source syntax; disabled in all default builds.
 candidate-fixed-collections = []
 candidate-nested-collections = []
+# Proposed FIFO and priority queues; disabled in default builds.
+candidate-queues = []

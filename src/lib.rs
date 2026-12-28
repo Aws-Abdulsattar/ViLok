@@ -8,6 +8,7 @@ pub mod list;
 pub mod matrix_prototype;
 pub mod nested_collection_prototype;
 pub mod permission;
+pub mod queue_prototype;
 pub mod record;
 pub mod task;
 pub mod web;

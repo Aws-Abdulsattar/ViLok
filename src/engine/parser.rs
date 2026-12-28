@@ -350,6 +350,9 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
             "This name might have no value here. Set it first on every path, or write the text in double quotes.".into()
         }
     })?;
+    if matches!(kind, Kind::Queue(_)) {
+        return Err("Dequeue a scalar; a queue cannot be copied or passed as a value.".into());
+    }
     if matches!(kind, Kind::Nested(_)) {
         return Err(
             "Select a scalar leaf; whole nested collections cannot be passed as values.".into(),
@@ -367,6 +370,7 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         Some(Kind::Text | Kind::Number | Kind::BigDecimal | Kind::Boolean) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
         )),
+        Some(Kind::Queue(_)) => Err("A queue is not an ordinary list.".into()),
         Some(Kind::Nested(_)) => {
             Err("This is an immutable nested collection, not an ordinary list.".into())
         }
@@ -387,7 +391,12 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         Kind::Text => Some(ElementKind::Text),
         Kind::Number => Some(ElementKind::Decimal),
         Kind::Boolean => Some(ElementKind::Boolean),
-        Kind::Nested(_) | Kind::Fixed(_) | Kind::List(_) | Kind::Record | Kind::BigDecimal => None,
+        Kind::Queue(_)
+        | Kind::Nested(_)
+        | Kind::Fixed(_)
+        | Kind::List(_)
+        | Kind::Record
+        | Kind::BigDecimal => None,
     }
 }
 
@@ -421,6 +430,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::List(_) => "lists",
         Kind::Fixed(kind) => kind.description(),
         Kind::Nested(_) => "nested collection",
+        Kind::Queue(shape) => shape.description(),
         Kind::Record => "records",
     }
 }
@@ -434,6 +444,7 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::List(_) => "a list",
         Kind::Fixed(kind) => kind.description(),
         Kind::Nested(_) => "nested collection",
+        Kind::Queue(shape) => shape.description(),
         Kind::Record => "a record",
     }
 }
@@ -3314,6 +3325,89 @@ impl<'a> Parser<'a> {
     }
 
     #[inline(never)]
+    fn parse_queue_action(
+        &mut self,
+        _line: usize,
+        tokens: &[&'a str],
+        names: &mut Names<'a>,
+        _depth: usize,
+    ) -> Result<Action<'a>, String> {
+        use crate::queue_prototype as model;
+        let queue_shape = |name: &str, names: &Names<'_>| match names.get(name) {
+            Some(Kind::Queue(shape)) => Ok(*shape),
+            _ => Err(format!("'{name}' is not a queue.")),
+        };
+        match tokens {
+            ["set", name, "to", "an", "empty", "queue", "of", kind]
+            | [
+                "set",
+                name,
+                "to",
+                "an",
+                "empty",
+                "priority",
+                "queue",
+                "of",
+                kind,
+            ] => {
+                let mode = if tokens[5] == "priority" {
+                    model::Mode::Priority
+                } else {
+                    model::Mode::Fifo
+                };
+                let element = match *kind {
+                    "text" => model::Kind::Text,
+                    "number" => model::Kind::Number,
+                    "boolean" => model::Kind::Boolean,
+                    _ => return Err("Choose text, number or boolean for a queue.".into()),
+                };
+                if names.contains_key(name) {
+                    return Err("Choose a fresh name for this queue.".into());
+                }
+                let shape = queue::Shape { mode, element };
+                define(names, name, Kind::Queue(shape))?;
+                Ok(Action::QueueCreate(name, shape))
+            }
+            ["enqueue", value, "into", name]
+            | ["enqueue", value, "into", name, "with", "priority", _] => {
+                let shape = queue_shape(name, names)?;
+                let (value, kind) = term(value, names)?;
+                if kind != shape.scalar() {
+                    return Err("The queued value must match the declared scalar kind.".into());
+                }
+                let priority = match tokens.get(6) {
+                    Some(word) => {
+                        let (term, kind) = term(word, names)?;
+                        if kind != Kind::Number {
+                            return Err("Queue priority must be a number.".into());
+                        }
+                        Some(term)
+                    }
+                    None => None,
+                };
+                if priority.is_some() != (shape.mode == model::Mode::Priority) {
+                    return Err(
+                        "Use a priority only with a priority queue; FIFO queues have no priority."
+                            .into(),
+                    );
+                }
+                Ok(Action::QueueEnqueue(name, value, priority))
+            }
+            ["set", target, "to", "dequeue", "from", name] => {
+                let shape = queue_shape(name, names)?;
+                if names.contains_key(target) {
+                    return Err("Dequeue into a fresh scalar name.".into());
+                }
+                define(names, target, shape.scalar())?;
+                Ok(Action::QueueDequeue(target, name))
+            }
+            _ => {
+                Err("Use 'enqueue value into queue' or 'set result to dequeue from queue'.".into())
+            }
+        }
+    }
+
+    #[inline(never)]
     fn parse_simple_action(
         &mut self,
         line: usize,
@@ -3704,7 +3798,8 @@ impl<'a> Parser<'a> {
                     Kind::Text => ElementKind::Text,
                     Kind::Number => ElementKind::Decimal,
                     Kind::Boolean => ElementKind::Boolean,
-                    Kind::Nested(_)
+                    Kind::Queue(_)
+                    | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
                     | Kind::Record
@@ -3754,7 +3849,8 @@ impl<'a> Parser<'a> {
                     Kind::Text => ElementKind::Text,
                     Kind::Number => ElementKind::Decimal,
                     Kind::Boolean => ElementKind::Boolean,
-                    Kind::Nested(_)
+                    Kind::Queue(_)
+                    | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
                     | Kind::Record
@@ -4126,6 +4222,14 @@ impl<'a> Parser<'a> {
                 }
                 ["repeat", ..] => Self::parse_repeat_action,
                 ["for", ..] => Self::parse_for_action,
+                ["set", _, "to", "an", "empty", "queue", "of", ..]
+                | ["set", _, "to", "an", "empty", "priority", "queue", "of", ..]
+                | ["set", _, "to", "dequeue", "from", ..]
+                | ["enqueue", ..]
+                    if cfg!(feature = "candidate-queues") =>
+                {
+                    Self::parse_queue_action
+                }
                 _ => Self::parse_simple_action,
             };
             let action = parse(self, line, &tokens, names, depth)?;
