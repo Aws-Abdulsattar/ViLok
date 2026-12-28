@@ -26,7 +26,7 @@ fn handles_empty_data_and_deterministic_one_based_indexing() {
     let empty = ByteSeq::from_utf8_text("", 16).expect("encode empty");
     assert_eq!(empty.byte_len(), 0);
     assert_eq!(empty.to_utf8_text(16).expect("decode empty"), "");
-    assert!(empty.byte_at_one_based(1).is_ern());
+    assert!(empty.byte_at_one_based(1).is_err());
 
     let hi = ByteSeq::from_utf8_text("hi", 16).expect("encode hi");
     assert_eq!(hi.byte_at_one_based(1).unwrap(), b'h');
