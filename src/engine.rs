@@ -1,4 +1,7 @@
+mod big_decimal;
 mod parser;
+use crate::big_decimal_prototype::{BigDecimal, Limits as BigLimits};
+use big_decimal::{EvalBudget, big_fault};
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
@@ -13,6 +16,7 @@ use std::rc::Rc;
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
     Number,
+    BigDecimal,
     Text,
     Boolean,
     List(ElementKind),
@@ -22,6 +26,7 @@ enum Kind {
 fn kind_name_for_inspection(kind: Kind) -> &'static str {
     match kind {
         Kind::Number => "number",
+        Kind::BigDecimal => "big decimal",
         Kind::Text => "text",
         Kind::Boolean => "boolean",
         Kind::List(ElementKind::Text) => "list of text",
@@ -34,6 +39,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
 #[derive(Clone, Debug)]
 enum Value {
     Number(Decimal),
+    BigDecimal(Rc<BigDecimal>),
     Text(Rc<str>),
     Boolean(bool),
     List(Rc<RefCell<List<ListElement>>>),
@@ -44,6 +50,7 @@ impl Value {
     fn kind(&self) -> Kind {
         match self {
             Self::Number(_) => Kind::Number,
+            Self::BigDecimal(_) => Kind::BigDecimal,
             Self::Text(_) => Kind::Text,
             Self::Boolean(_) => Kind::Boolean,
             Self::List(list) => Kind::List(
@@ -55,10 +62,19 @@ impl Value {
         }
     }
 
-    fn as_text(&self, limit: usize) -> Result<String, String> {
+    fn as_text(&self, limit: usize, budget: &EvalBudget) -> Result<String, String> {
         match self {
             Self::Text(text) => Ok(text.to_string()),
             Self::Number(number) => Ok(number.to_string()),
+            Self::BigDecimal(number) if number.rendered_bytes() <= limit => {
+                budget
+                    .spend(Some(number.rendered_bytes()))
+                    .map_err(|fault| fault.why)?;
+                Ok(number.to_string())
+            }
+            Self::BigDecimal(_) => {
+                Err("The big decimal text exceeds the host's value size limit.".into())
+            }
             Self::Boolean(value) => Ok(if *value { "yes" } else { "no" }.to_string()),
             Self::List(list) => list
                 .borrow()
@@ -76,6 +92,7 @@ impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Number(left), Self::Number(right)) => left == right,
+            (Self::BigDecimal(left), Self::BigDecimal(right)) => left == right,
             (Self::Text(left), Self::Text(right)) => left == right,
             (Self::Boolean(left), Self::Boolean(right)) => left == right,
             (Self::Record(left), Self::Record(right)) => {
@@ -111,6 +128,9 @@ enum Expression<'a> {
     Single(Term<'a>),
     TypeOf(Kind),
     Chain(Sign, Vec<Expression<'a>>),
+    BigFromText(Box<Expression<'a>>),
+    BigChain(Sign, Vec<Expression<'a>>),
+    BigDivide(Box<Expression<'a>>, Box<Expression<'a>>, usize),
     Round(Box<Expression<'a>>, u32),
     Boolean(Box<Condition<'a>>),
     List(Vec<Term<'a>>, ElementKind),
@@ -405,7 +425,7 @@ fn snapshot_list(values: &Values, name: &str) -> Result<Vec<ListElement>, Fault>
         .map_err(|error| Fault::from(error.to_string()))
 }
 
-fn private_value(value: &Value, list_budget: &RunBudget) -> Result<Value, Fault> {
+fn private_value(value: &Value, list_budget: &EvalBudget) -> Result<Value, Fault> {
     match value {
         Value::List(list) => {
             let list = list.borrow();
@@ -433,9 +453,9 @@ fn list_element_kind(values: &Values<'_>, name: &str) -> ElementKind {
 fn derived_list(
     elements: Vec<ListElement>,
     kind: ElementKind,
-    list_budget: &RunBudget,
+    list_budget: &EvalBudget,
 ) -> Result<Value, Fault> {
-    let mut list = List::new_typed(kind, ListLimits::default(), list_budget);
+    let mut list = List::new_typed(kind, ListLimits::default(), &list_budget.lists);
     for element in elements {
         list.add(element)
             .map_err(|error| Fault::from(error.to_string()))?;
@@ -464,7 +484,7 @@ impl Expression<'_> {
         &self,
         values: &Values,
         value_limit: usize,
-        list_budget: &RunBudget,
+        list_budget: &EvalBudget,
     ) -> Result<Value, Fault> {
         match self {
             Self::Single(term) => Ok(term.get(values)),
@@ -474,6 +494,60 @@ impl Expression<'_> {
                 list_budget,
             )?)),
             Self::TypeOf(kind) => Ok(Value::Text(Rc::from(kind_name_for_inspection(*kind)))),
+            Self::BigFromText(source) => {
+                let Value::Text(raw) = source.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("checked text")
+                };
+                list_budget.spend(Some(raw.len()))?;
+                BigDecimal::parse(&raw, BigLimits::default())
+                    .map(|v| Value::BigDecimal(Rc::new(v)))
+                    .map_err(big_fault)
+            }
+            Self::BigChain(sign, parts) => {
+                let Value::BigDecimal(mut total) =
+                    parts[0].evaluate(values, value_limit, list_budget)?
+                else {
+                    unreachable!("checked big decimal")
+                };
+                for part in &parts[1..] {
+                    let Value::BigDecimal(next) =
+                        part.evaluate(values, value_limit, list_budget)?
+                    else {
+                        unreachable!("checked big decimal")
+                    };
+                    let limits = BigLimits::default();
+                    let result = match sign {
+                        Sign::Add | Sign::Sub => {
+                            list_budget.spend(total.aligned_work(&next))?;
+                            if *sign == Sign::Add {
+                                total.checked_add(&next, limits)
+                            } else {
+                                total.checked_sub(&next, limits)
+                            }
+                        }
+                        Sign::Mul => {
+                            list_budget.spend(total.multiplication_work(&next))?;
+                            total.checked_mul(&next, limits)
+                        }
+                        _ => unreachable!("checked explicit precision"),
+                    }
+                    .map_err(big_fault)?;
+                    total = Rc::new(result);
+                }
+                Ok(Value::BigDecimal(total))
+            }
+            Self::BigDivide(a, b, places) => {
+                let Value::BigDecimal(a) = a.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("checked big decimal")
+                };
+                let Value::BigDecimal(b) = b.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("checked big decimal")
+                };
+                list_budget.spend(a.division_work(&b, *places))?;
+                a.checked_div(&b, *places, BigLimits::default())
+                    .map(|v| Value::BigDecimal(Rc::new(v)))
+                    .map_err(big_fault)
+            }
             Self::Round(expression, places) => {
                 let Value::Number(number) =
                     expression.evaluate(values, value_limit, list_budget)?
@@ -493,7 +567,7 @@ impl Expression<'_> {
                     }
                     let text = part
                         .evaluate(values, value_limit, list_budget)?
-                        .as_text(value_limit)?;
+                        .as_text(value_limit, list_budget)?;
                     if joined.len().saturating_add(text.len()) > value_limit {
                         return Err("The joined text is too large. Use shorter text.".into());
                     }
@@ -517,7 +591,7 @@ impl Expression<'_> {
                 Ok(Value::Number(total))
             }
             Self::List(items, kind) => {
-                let mut list = List::new_typed(*kind, ListLimits::default(), list_budget);
+                let mut list = List::new_typed(*kind, ListLimits::default(), &list_budget.lists);
                 for item in items {
                     let element = list_element(item.get(values))?;
                     list.add(element).map_err(|error| error.to_string())?;
@@ -525,7 +599,7 @@ impl Expression<'_> {
                 Ok(Value::List(Rc::new(RefCell::new(list))))
             }
             Self::ListEmpty(kind) => {
-                let list = List::new_typed(*kind, ListLimits::default(), list_budget);
+                let list = List::new_typed(*kind, ListLimits::default(), &list_budget.lists);
                 Ok(Value::List(Rc::new(RefCell::new(list))))
             }
             Self::ListLength(name) => {
@@ -922,12 +996,8 @@ impl Expression<'_> {
                     .map_err(|error| Fault::skippable(number_from_text_error(error)))
             }
             Self::TextFromNumber(expression) => {
-                let Value::Number(number) =
-                    expression.evaluate(values, value_limit, list_budget)?
-                else {
-                    unreachable!("check requires a number here")
-                };
-                Ok(Value::Text(number.to_string().into()))
+                let value = expression.evaluate(values, value_limit, list_budget)?;
+                Ok(Value::Text(value.as_text(value_limit, list_budget)?.into()))
             }
             Self::TextFromBoolean(expression) => {
                 let Value::Boolean(value) =
@@ -1106,7 +1176,8 @@ impl Expression<'_> {
                 let mut joined = String::new();
                 for index in 0..list.len() {
                     let item = list.get(index).map_err(|error| error.to_string())?;
-                    let piece = value_from_list_element(item.clone()).as_text(value_limit)?;
+                    let piece =
+                        value_from_list_element(item.clone()).as_text(value_limit, list_budget)?;
                     let extra = if index > 0 { separator.len() } else { 0 };
                     if joined
                         .len()
@@ -1168,7 +1239,7 @@ impl Expression<'_> {
         &self,
         values: &Values,
         value_limit: usize,
-        list_budget: &RunBudget,
+        list_budget: &EvalBudget,
     ) -> Result<Rc<str>, Fault> {
         let Value::Text(text) = self.evaluate(values, value_limit, list_budget)? else {
             unreachable!("check requires text here")
@@ -1180,7 +1251,7 @@ impl Expression<'_> {
         &self,
         values: &Values,
         value_limit: usize,
-        list_budget: &RunBudget,
+        list_budget: &EvalBudget,
     ) -> Result<Decimal, Fault> {
         let Value::Number(number) = self.evaluate(values, value_limit, list_budget)? else {
             unreachable!("check requires a number here")
@@ -1226,14 +1297,14 @@ fn letter_range(text: &str, first: usize, last: usize) -> Result<Value, Fault> {
 fn split_text(
     text: &str,
     separator: Option<&str>,
-    list_budget: &RunBudget,
+    list_budget: &EvalBudget,
 ) -> Result<Value, Fault> {
     if separator == Some("") {
         return Err(Fault::skippable(
             "Split at something with at least one character, like \",\".",
         ));
     }
-    let mut list = List::new_typed(ElementKind::Text, ListLimits::default(), list_budget);
+    let mut list = List::new_typed(ElementKind::Text, ListLimits::default(), &list_budget.lists);
     let mut add = |piece: &str| -> Result<(), Fault> {
         let element = ListElement::text(piece).map_err(|error| error.to_string())?;
         list.add(element).map_err(|error| error.to_string())?;
@@ -1316,6 +1387,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Text(text) => Ok(ListElement::text_rc(text)),
         Value::Number(number) => Ok(ListElement::decimal(number)),
         Value::Boolean(value) => Ok(ListElement::boolean(value)),
+        Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
         Value::List(_) => Err("Lists cannot contain other lists.".into()),
         Value::Record(_) => Err("Lists cannot contain records yet.".into()),
     }
@@ -1335,7 +1407,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::Text(text) => Ok(RecordValue::text_rc(text)),
         Value::Number(number) => Ok(RecordValue::decimal(number)),
         Value::Boolean(value) => Ok(RecordValue::boolean(value)),
-        Value::List(_) | Value::Record(_) => Err(
+        Value::BigDecimal(_) | Value::List(_) | Value::Record(_) => Err(
             "Record fields can hold text, numbers or yes/no values, not another collection.".into(),
         ),
     }
@@ -1394,10 +1466,23 @@ impl Comparison<'_> {
         &self,
         values: &Values,
         value_limit: usize,
-        list_budget: &RunBudget,
+        list_budget: &EvalBudget,
     ) -> Result<bool, Fault> {
         let left = self.left.evaluate(values, value_limit, list_budget)?;
         let right = self.right.evaluate(values, value_limit, list_budget)?;
+        if let (Value::BigDecimal(a), Value::BigDecimal(b)) = (&left, &right) {
+            list_budget.spend(a.aligned_work(b))?;
+            let order = a.checked_cmp(b, BigLimits::default()).map_err(big_fault)?;
+            return Ok(match self.op {
+                ComparisonOp::Is => order.is_eq(),
+                ComparisonOp::IsNot => !order.is_eq(),
+                ComparisonOp::MoreThan => order.is_gt(),
+                ComparisonOp::LessThan => order.is_lt(),
+                ComparisonOp::AtLeast => order.is_ge(),
+                ComparisonOp::AtMost => order.is_le(),
+                _ => unreachable!("checked numeric comparison"),
+            });
+        }
         Ok(match self.op {
             ComparisonOp::Is => left == right,
             ComparisonOp::IsNot => left != right,
@@ -1438,7 +1523,7 @@ impl Condition<'_> {
         &self,
         values: &Values,
         value_limit: usize,
-        list_budget: &RunBudget,
+        list_budget: &EvalBudget,
     ) -> Result<bool, Fault> {
         match self {
             Self::Static(value) => Ok(*value),
@@ -1509,7 +1594,7 @@ struct Run<'a, 'io> {
     reader: AnswerReader<'io>,
     output: LimitedWriter<'io>,
     value_limit: usize,
-    list_budget: RunBudget,
+    list_budget: EvalBudget,
     record_budget: RecordRunBudget,
     started: usize,
     completed: usize,
@@ -1882,7 +1967,7 @@ impl<'a> Run<'a, '_> {
                         .evaluate(&self.values, self.value_limit, &self.list_budget)
                         .map_err(fail)?;
                     let text = value
-                        .as_text(self.value_limit)
+                        .as_text(self.value_limit, &self.list_budget)
                         .map_err(|why| fail(why.into()))?;
                     let wrote = writeln!(self.output, "{text}");
                     if wrote.is_err() {
@@ -1895,7 +1980,7 @@ impl<'a> Run<'a, '_> {
                         .evaluate(&self.values, self.value_limit, &self.list_budget)
                         .map_err(fail)?;
                     let message = value
-                        .as_text(self.value_limit)
+                        .as_text(self.value_limit, &self.list_budget)
                         .map_err(|why| fail(why.into()))?;
                     if message.trim().is_empty() {
                         return Err(fail(Fault::skippable(
@@ -2377,6 +2462,18 @@ impl<'a> Program<'a> {
         output: &'io mut dyn Write,
         budgets: &Budgets,
     ) -> Result<(), String> {
+        self.run_with_big_decimal_work(input, output, budgets, BigLimits::default().work)
+    }
+
+    /// Runs with a trusted cumulative arithmetic-work quota. Source cannot raise it.
+    /// The per-operation digit, scale and work caps remain in effect.
+    pub fn run_with_big_decimal_work<'io>(
+        &self,
+        input: &'io mut dyn BufRead,
+        output: &'io mut dyn Write,
+        budgets: &Budgets,
+        work: usize,
+    ) -> Result<(), String> {
         let mut run = Run {
             values: Values::new(),
             constants: std::collections::HashSet::new(),
@@ -2385,7 +2482,7 @@ impl<'a> Program<'a> {
             reader: AnswerReader::new(input, budgets),
             output: LimitedWriter::new(output, budgets.output_bytes),
             value_limit: budgets.value_bytes,
-            list_budget: RunBudget::new(),
+            list_budget: EvalBudget::new(work),
             record_budget: RecordRunBudget::new(),
             started: 0,
             completed: 0,

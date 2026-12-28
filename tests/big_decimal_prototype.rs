@@ -19,6 +19,7 @@ fn ordinary_number_and_big_decimal_agree_on_shared_exact_values() {
         let b = Decimal::parse(right).unwrap();
         let big_a = BigDecimal::parse(left, limits).unwrap();
         let big_b = BigDecimal::parse(right, limits).unwrap();
+        assert_eq!(big_a.rendered_bytes(), big_a.to_string().len());
         assert_eq!(
             a.checked_add(b).unwrap().to_string(),
             big_a.checked_add(&big_b, limits).unwrap().to_string()
