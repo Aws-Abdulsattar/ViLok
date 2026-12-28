@@ -25,7 +25,7 @@ impl ResourceError {
         }
     }
 
-    pub fn is_uncatchable(self: &Self) -> bool {
+    pub fn is_uncatchable(&self) -> bool {
         matches!(
             self.kind,
             ResourceErrorKind::LiveBytesExhausted
@@ -108,14 +108,14 @@ impl ResourceAccountant {
             ));
         }
         let frame = self.frames.pop().expect("checked frame count");
-        self.usage.live_bytes = self.usage.live_bytes.sub_saturating(frame.live_bytes);
-        self.usage.allocations = self.usage.allocations.sub_saturating(frame.allocations);
+        self.usage.live_bytes = self.usage.live_bytes.saturating_sub(frame.live_bytes);
+        self.usage.allocations = self.usage.allocations.saturating_sub(frame.allocations);
         Ok(())
     }
 
     pub fn insert_or_replace(
         &mut self,
-        key: &&str,
+        key: &str,
         bytes: u64,
         work: u64,
     ) -> Result<(), ResourceError> {
@@ -227,8 +227,8 @@ impl ResourceAccountant {
 
     pub fn clear_current_frame(&mut self) {
         if let Some(frame) = self.frames.last_mut() {
-            self.usage.live_bytes = self.usage.live_bytes.sub_saturating(frame.live_bytes);
-            self.usage.allocations = self.usage.allocations.sub_saturating(frame.allocations);
+            self.usage.live_bytes = self.usage.live_bytes.saturating_sub(frame.live_bytes);
+            self.usage.allocations = self.usage.allocations.saturating_sub(frame.allocations);
             frame.live_bytes = 0;
             frame.allocations = 0;
             frame.entries.clear();
