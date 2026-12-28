@@ -18,7 +18,16 @@ impl ExactDecimal {
         Self { unscaled, scale }
     }
 
+    pub const MAX_SCALE: u32 = 18;
+
     pub fn to_exact_byte(self, one_based_index: usize) -> Result<u8, BytesError> {
+        if self.scale > Self::MAX_SCALE {
+            return Err(BytesError::new(format!(
+                "Decimal scale {} at index {one_based_index} exceeds maximum scale {}",
+                self.scale,
+                Self::MAX_SCALE
+            )));
+        }
         let mut unscaled = self.unscaled;
         let mut scale = self.scale;
         while scale > 0 {

@@ -7,7 +7,7 @@ use bytes_prototype::{ByteSeq, ExactDecimal};
 
 #[test]
 fn round_trips_ascii_bengali_and_multibyte_unicode() {
-    let samples = ["hello", "বমংঢা", "Café ☕"];
+    let samples = ["hello", "বাংলা", "Café ☕"];
     for s in samples {
         let encoded = ByteSeq::from_utf8_text(s, 64).expect("encode succeeds");
         assert_eq!(encoded.byte_len(), s.len());
@@ -15,7 +15,7 @@ fn round_trips_ascii_bengali_and_multibyte_unicode() {
         assert_eq!(decoded, s);
     }
 
-    let bangla = "বমংঢা";
+    let bangla = "বাংলা";
     let encoded = ByteSeq::from_utf8_text(bangla, 64).expect("encode bengali");
     assert_eq!(bangla.chars().count(), 5);
     assert_eq!(encoded.byte_len(), 15);
@@ -73,4 +73,11 @@ fn rejects_out_of_range_and_enforces_limits() {
     let seq = ByteSeq::from_utf8_text("hello", 16).unwrap();
     let err_dec = seq.to_utf8_text(4).unwrap_err();
     assert!(err_dec.message.contains("exceeds limit"));
+}
+
+#[test]
+fn rejects_excessive_decimal_scale() {
+    let err = ByteSeq::from_decimals(&[ExactDecimal::new(65, ExactDecimal::MAX_SCALE + 1)], 16)
+        .unwrap_err();
+    assert!(err.message.contains("exceeds maximum scale"));
 }

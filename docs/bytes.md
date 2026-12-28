@@ -14,7 +14,7 @@ This introduces an explicit, immutable in-memory byte-sequence value distinct fr
 
 ## Rules & Semantics
 
-1. **Element Range & Exact Decimals:** Exact whole numbers in `0.�=255` (`u8`). The prototype uses exact decimal values (`unscaled: i128`, `scale: u32`) rather than `f64`.
+1. **Element Range & Exact Decimals:** Exact whole numbers in `0..=255` (`u8`). The prototype uses exact decimal values (`unscaled: i128`, `scale: u32`) rather than `f64`.
    - Whole-valued decimals (such as `65.0` or `255.00`) are accepted as the exact integer byte if they lie in `0..=255`.
    - Fractional decimals (e.g. `1.5`, `65.5`) or values outside `0..=255` (e.g. `-1`, `256`) fail with a readable English diagnostic.
 2. **Byte Length vs. Unicode Character Count:**
