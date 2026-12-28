@@ -43,7 +43,8 @@ fn all_templates_pass_vilok_check_and_run() {
         ("choice", "", "Pass"),
     ] {
         let src = render_template(name).unwrap();
-        let tmp = std::env::temp_dir().join(format!("vilok_tpl_{name}_{}.vilok", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("vilok_tpl_{name}_{}.vilok", std::process::id()));
         std::fs::write(&tmp, src).unwrap();
         let chk = Command::new(bin)
             .args(["check"])
