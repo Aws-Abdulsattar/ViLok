@@ -120,6 +120,21 @@ remove "Dhaka" from visited
 
 Choose text, number or boolean. Sets preserve insertion order, ignore duplicates and treat missing removals as no-ops. [Set details](sets.md).
 
+## Process queued items
+
+```vilok
+set pending to an empty queue of text
+enqueue "first" into pending
+set next to dequeue from pending
+show next
+set jobs to an empty priority queue of text
+enqueue "cover" into jobs with priority 3
+set urgent to dequeue from jobs
+show urgent
+```
+
+Queues hold one scalar kind, use a fresh scalar result name, and remove oldest first (or highest priority first with stable ties). [Queue details](design/bounded-queues.md).
+
 ## Build a reusable report
 
 ```text

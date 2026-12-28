@@ -458,6 +458,7 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
         ("typed-table", cfg!(feature = "candidate-tables")),
         ("fixed-tuples", cfg!(feature = "candidate-tuples")),
         ("ordered-set", cfg!(feature = "candidate-sets")),
+        ("bounded-queues", cfg!(feature = "candidate-queues")),
     ];
     let added = promoted_examples
         .iter()

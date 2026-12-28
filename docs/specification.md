@@ -367,3 +367,7 @@ A tuple is created with `tuple of 12, 8, "cm"`; each of two to eight ordered fie
 ## Approved scalar ordered sets
 
 Use `set visited to an empty set of text` (or number/boolean), `add "Dhaka" to visited`, `remove "Dhaka" from visited`, `show size of visited`, `show visited` and `if "Dhaka" is in visited`. Exact equality, insertion order, duplicate insertion and absent deletion no-op. The whole set cannot be copied or passed. Shared work and storage limits terminate the run. See [set design](sets.md).
+
+## Approved bounded queues
+
+Declare `set pending to an empty queue of text` (or number/boolean), `enqueue "first" into pending`, and `set next to dequeue from pending`. The separate priority form is `set jobs to an empty priority queue of text` with `enqueue "cover" into jobs with priority 3`. FIFO removes the oldest entry; priority removal orders higher exact Number first, breaking ties by insertion order. Queues retain their declared kind; empty dequeue is a recoverable data failure, resource bounds are fatal. No aliases or host capabilities. [Queue design](design/bounded-queues.md).

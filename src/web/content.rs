@@ -144,6 +144,17 @@ show groceries"#,
         default_input: "",
         code: include_str!("../../docs/design/tuple-source.vilok"),
     },
+    #[cfg(feature = "candidate-queues")]
+    Example {
+        id: "bounded-queues",
+        category: "Practical examples",
+        title: "FIFO and priority queues",
+        difficulty: "Intermediate",
+        description: "Remove requests in arrival order or highest-priority order with stable ties.",
+        expected: "Prints first, second, proof, cover, draft and empty on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/queue-preview.vilok"),
+    },
     #[cfg(feature = "candidate-sets")]
     Example {
         id: "ordered-set",
@@ -528,6 +539,7 @@ Rules:
 - In ordinary builds: set expenses to table; column item as text; column amount as number; end table (each on its own line). Add row values separated by commas: add row "Coffee", 250 to expenses; show cell amount of row 1 of expenses; set cell amount of row 1 of expenses to 275; show rows of expenses; remove row 1 from expenses. Columns are fixed scalar kinds and rows start at one.
 - In ordinary builds: set dimensions to tuple of 12, 8, "cm"; show position 2 of dimensions; declare width, height and unit first, then set width, height, unit from dimensions. Tasks may give back tuple of amount, "kg"; all return paths keep the same ordered scalar kinds.
 - In ordinary builds: set visited to an empty set of text; add "Dhaka" to visited; remove "Dhaka" from visited; show size of visited; show visited; if "Dhaka" is in visited (with end if). Duplicates and absent removals are no-ops.
+- In ordinary builds: set pending to an empty queue of text; enqueue "first" into pending; set next to dequeue from pending. Priority form: set jobs to an empty priority queue of text; enqueue "cover" into jobs with priority 3. Use a fresh scalar result name; higher exact priorities leave first, ties preserve arrival order.
 - No file, network, shell or secret access; no recursion or unapproved features. If a task requires them, explain the limitation.
 
 Task: [Describe your program here]"#;

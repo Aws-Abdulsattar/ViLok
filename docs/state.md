@@ -42,7 +42,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   only; its scope, type, result and recursion rules remain proposals. See
   [static-semantic-checker.md](design/static-semantic-checker.md).
 
-- Fixed array/matrix, immutable nested and BigDecimal source paths are approved; ordinary builds now enable them together. All three remain bounded and the previous Cargo feature names still work for explicit legacy opt-out. The typed dictionary source is also approved and enabled in normal builds. Typed table source is now integrated and approved in default builds; the contributor prototype is reused, with checked scalar cells, schemas, row mutation and shared resources. CSV and query integration remain separate. Ordered scalar sets are also approved default source.
+- Fixed array/matrix, immutable nested and BigDecimal source paths are approved; ordinary builds now enable them together. All three remain bounded and the previous Cargo feature names still work for explicit legacy opt-out. The typed dictionary source is also approved and enabled in normal builds. Typed table source is now integrated and approved in default builds; the contributor prototype is reused, with checked scalar cells, schemas, row mutation and shared resources. CSV and query integration remain separate. Ordered scalar sets are also approved default source. FIFO and priority queues and the four matrix arithmetic forms are now approved in ordinary builds.
 
 ## Waiting on Sajid
 

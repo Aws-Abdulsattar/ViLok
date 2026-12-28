@@ -198,6 +198,12 @@ show moved
 - Date: 2026-12-29
 - Decision: Sajid approved `set visited to an empty set of text`, `add "Dhaka" to visited`, `remove "Dhaka" from visited`, `show size of visited`, `show visited` and `if "Dhaka" is in visited`. Choose one scalar kind: text, ordinary exact Number or boolean. Preserve exact UTF-8 identity and insertion order. Duplicate insertion and missing removal are no-ops. Shared collection bounds and work accounting apply; resource failures are fatal. No whole-set aliasing, nesting or algebra. Normal builds enable `candidate-sets`; explicit legacy opt-out remains. [Source design](sets.md).
 
+### FIFO and priority queues
+
+- Date: 2026-12-29
+- Decision: Sajid approved `set pending to an empty queue of text`, `enqueue "first" into pending`, `set next to dequeue from pending`, and the separate priority form `set jobs to an empty priority queue of text`, `enqueue "cover" into jobs with priority 3`. Homogeneous scalar kinds (text, ordinary Number or boolean), FIFO insertion order, higher priority first with stable arrival-time ties. Priorities are exact ordinary Numbers. Dequeue requires a fresh scalar target; an empty queue is a recoverable data failure. Shared storage/work exhaustion is not recoverable. No host I/O, concurrency, mutable aliases or automatic task execution.
+- Compatibility: normal builds enable `candidate-queues` and retain explicit legacy opt-out. [Queue design](design/bounded-queues.md).
+
 ## Open questions
 
 - Additional list-derived operations and task collection signatures not covered by the core decision remain proposals, as do optional values, list-of-record kinds and modules.

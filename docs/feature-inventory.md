@@ -27,6 +27,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Immutable nested collections | Explicit typed nested scalar trees with depth and path reads; [approved grammar](design/nested-values-preview.md) |
 | Typed tables | Approved fixed column schemas, ordered rows, scalar cell reads/updates, deletion and row count ([details](design/table-source.md)) |
 | Fixed tuples | Approved ordered heterogeneous scalars, literal position reads, atomic unpack and task returns ([details](design/bounded-tuples.md)) |
+| FIFO and priority queues | Approved scalar FIFO and priority order with stable ties, shared budgets, checked dequeue ([details](design/bounded-queues.md)) |
 | Ordered scalar sets | Approved exact unique values, insertion-order display, membership, addition and removal ([details](sets.md)) |
 | Typed dictionaries | Approved source grammar with homogeneous scalar values, exact text keys, checked reads/updates/deletion and ordered snapshots ([details](design/bounded-dictionaries.md)) |
 | High-precision numbers | Separate BigDecimal kind, explicit text conversion and division precision; [approved grammar](design/big-decimal.md) |
@@ -37,7 +38,6 @@ Compatibility: `count from ... to ... as place` remains accepted by the approved
 
 | Area | Syntax or behavior |
 | --- | --- |
-| FIFO and priority queues | Opt-in source preview with typed scalar entries, stable priorities, and shared run accounting; default builds reject it ([details](design/bounded-queues.md)) |
 | Additional yes/no behavior | General bare checks and boolean container values beyond the approved condition/filter slice |
 | Additional explicit types | Boolean and collection annotation decisions outside approved examples |
 | Numeric helpers | remainder, absolute value, smaller/larger, numeric and text conversion |

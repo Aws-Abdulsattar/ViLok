@@ -284,5 +284,15 @@
     "expected_contains": [
       "2\nfound\nset of text [\"Chittagong\", \"Dhaka\"]"
     ]
+  },
+  {
+    "name": "approved_fifo_priority_queues",
+    "mode": "run",
+    "source": "set pending to an empty queue of text\nenqueue \"first\" into pending\nenqueue \"second\" into pending\nset first_job to dequeue from pending\nset second_job to dequeue from pending\nshow first_job\nshow second_job\nset jobs to an empty priority queue of text\nenqueue \"draft\" into jobs with priority 1\nenqueue \"proof\" into jobs with priority 3\nenqueue \"cover\" into jobs with priority 3.0\nset urgent to dequeue from jobs\nset later to dequeue from jobs\nset last_job to dequeue from jobs\nshow urgent\nshow later\nshow last_job\ntry\n    set missing to dequeue from jobs\notherwise\n    show \"empty\"\nend try\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "first\nsecond\nproof\ncover\ndraft\nempty"
+    ]
   }
 ]
