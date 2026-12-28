@@ -438,8 +438,25 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     assert!(built.total_bytes > 0);
     let checked = verify::verify_site(&dist).unwrap();
     assert_eq!(checked.required_artifacts, 28);
-    assert_eq!(checked.search_entries, 32);
-    assert_eq!(checked.query_links, 25);
+    // The three approved gallery programs each add one searchable entry and
+    // one Try in Playground link, including independently enabled builds.
+    let promoted_examples = [
+        (
+            "fixed-collections",
+            cfg!(feature = "candidate-fixed-collections"),
+        ),
+        (
+            "nested-values",
+            cfg!(feature = "candidate-nested-collections"),
+        ),
+        ("big-decimal", cfg!(feature = "candidate-big-decimal")),
+    ];
+    let added = promoted_examples
+        .iter()
+        .filter(|(_, enabled)| *enabled)
+        .count();
+    assert_eq!(checked.search_entries, 32 + added);
+    assert_eq!(checked.query_links, 25 + added);
     assert!(checked.checked_links > 600);
 
     let home = fs::read_to_string(dist.join("index.html")).unwrap();
@@ -458,6 +475,34 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     assert!(examples.contains("id=\"discount\""));
     assert!(examples.contains("/playground/?example=discount"));
     assert!(examples.contains("data-download-code data-filename=\"discount.vilok\""));
+    let search = fs::read_to_string(dist.join("search-index.json")).unwrap();
+    for (id, enabled) in promoted_examples {
+        assert_eq!(
+            EXAMPLES.iter().any(|example| example.id == id),
+            enabled,
+            "{id}: gallery registry"
+        );
+        assert_eq!(
+            examples.contains(&format!("id=\"{id}\"")),
+            enabled,
+            "{id}: card"
+        );
+        assert_eq!(
+            examples.contains(&format!("/playground/?example={id}")),
+            enabled,
+            "{id}: try link"
+        );
+        assert_eq!(
+            examples.contains(&format!("data-filename=\"{id}.vilok\"")),
+            enabled,
+            "{id}: download"
+        );
+        assert_eq!(
+            search.contains(&format!("/examples/#{id}\"")),
+            enabled,
+            "{id}: search entry"
+        );
+    }
 
     let playground_page = fs::read_to_string(dist.join("playground/index.html")).unwrap();
     assert!(playground_page.contains("/playground-app/index.html"));
