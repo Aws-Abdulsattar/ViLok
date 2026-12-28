@@ -24,14 +24,11 @@ pub enum Unit {
 impl Unit {
     pub fn dimension(self) -> Dimension {
         match self {
-            Unit::Millimetre
-            | Unit::Centimetre
-            | Unit::Metre
-            | Unit::Kilometre => Dimension::Length,
-            Unit::SquareCentimetre
-            | Unit::SquareMetre
-            | Unit::SquareKilometre => Dimension::Area,
-            Unit::Gram | Unit::Kilogram | Unit::Tonne => Dimension#�Mass,
+            Unit::Millimetre | Unit::Centimetre | Unit::Metre | Unit::Kilometre => {
+                Dimension::Length
+            }
+            Unit::SquareCentimetre | Unit::SquareMetre | Unit::SquareKilometre => Dimension::Area,
+            Unit::Gram | Unit::Kilogram | Unit::Tonne => Dimension::Mass,
         }
     }
 
@@ -96,8 +93,7 @@ impl Decimal {
                 Self::MAX_SCALE
             )));
         }
-        Ok(Self { unscaled, scale }).map(Se
-        lf::normalize)
+        Ok(Self { unscaled, scale }).map(Self::normalize)
     }
 
     fn normalize(mut self) -> Self {
@@ -119,12 +115,12 @@ impl Decimal {
                 .normalize())
             } else {
                 let mul_pow = shift - self.scale;
-                let factor = 100i128.checked_pow(mul_pow)
+                let factor = 100i128
+                    .checked_pow(mul_pow)
                     .ok_or_else(|| UnitError::new("Conversion factor overflow"))?;
-                let unscaled = self
-                    .unscaled
-                    .checked_mul(factor)
-                    .ok_or_else(|| UnitError::new("Conversion result overflows exact decimal range"))?;
+                let unscaled = self.unscaled.checked_mul(factor).ok_or_else(|| {
+                    UnitError::new("Conversion result overflows exact decimal range")
+                })?;
                 Ok(Self { unscaled, scale: 0 }.normalize())
             }
         } else {
@@ -138,7 +134,9 @@ impl Decimal {
             }
             .normalize();
             if nrm.scale > Self::MAX_SCALE {
-                return Err(UnitError::new("Conversion exceeds max precision without silent rounding"));
+                return Err(UnitError::new(
+                    "Conversion exceeds max precision without silent rounding",
+                ));
             }
             Ok(nrm)
         }
@@ -189,7 +187,10 @@ impl Quantity {
         }
         let delta = self.unit.to_base_pow10() - target.to_base_pow10();
         let value = self.value.shift_pow10(delta)?;
-        Ok(Self { value, unit: target })
+        Ok(Self {
+            value,
+            unit: target,
+        })
     }
 
     pub fn add(self, other: Self) -> Result<Self, UnitError> {
@@ -198,7 +199,9 @@ impl Quantity {
         }
         let other_in_self = other.convert_to(self.unit)?;
         let target_scale = self.value.scale.max(other_in_self.value.scale);
-        let a = self.value.shift_pow10((target_scale - self.value.scale) as i32)?;
+        let a = self
+            .value
+            .shift_pow10((target_scale - self.value.scale) as i32)?;
         let b = other_in_self
             .value
             .shift_pow10((target_scale - other_in_self.value.scale) as i32)?;
@@ -214,15 +217,22 @@ impl Quantity {
     }
 
     pub fn mul_length(self, other: Self) -> Result<Self, UnitError> {
-        if self.unit.dimension() != Dimension::Length || other.unit.dimension() != Dimension::Length {
+        if self.unit.dimension() != Dimension::Length || other.unit.dimension() != Dimension::Length
+        {
             return Err(UnitError::new("only length * length produces area"));
         }
         let a = self.convert_to(Unit::Metre)?;
         let b = other.convert_to(Unit::Metre)?;
-        let prod = a.value.unscaled.checked_mul(b.value.unscaled)
+        let prod = a
+            .value
+            .unscaled
+            .checked_mul(b.value.unscaled)
             .ok_or_else(|| UnitError::new("area multiplication overflow"))?;
         let scale = a.value.scale + b.value.scale;
         let value = Decimal::new(prod, scale)?;
-        Ok(Self { value, unit: Unit::SquareMetre })
+        Ok(Self {
+            value,
+            unit: Unit::SquareMetre,
+        })
     }
 }

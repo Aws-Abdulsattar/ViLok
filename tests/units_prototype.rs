@@ -20,7 +20,10 @@ fn adds_same_dimension_and_multiplies_length_to_area() {
     assert_eq!(sum.value.format_canonical(), "1.5");
 
     let area = Quantity::new(Decimal::new(200, 0).unwrap(), Unit::Centimetre)
-        .mul_length(Quantity::new(Decimal::new(300, 0).unwrap(), Unit::Centimetre))
+        .mul_length(Quantity::new(
+            Decimal::new(300, 0).unwrap(),
+            Unit::Centimetre,
+        ))
         .unwrap();
     assert_eq!(area.unit, Unit::SquareMetre);
     assert_eq!(area.value.format_canonical(), "6");
