@@ -64,7 +64,7 @@ fn atomic_rejection_and_uncatchable_exhaustion() {
     assert_eq!(acc.usage(), before);
 
     acc.insert_or_replace("b", 10, 1).unwrap();
-    let err_alloc = acc.insert_or_replace("c", 1, 1).unwrap_err();
+    let err_alloc = acc.insert_or_replace("c", 0, 1).unwrap_err();
     assert_eq!(err_alloc.kind, ResourceErrorKind::AllocationsExhausted);
     assert!(err_alloc.is_uncatchable());
 
