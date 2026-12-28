@@ -23,7 +23,7 @@ jobs:
 
   dependencies:
     name: Dependency review
-    if: github.repository == 'sazid63/ViLok'
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

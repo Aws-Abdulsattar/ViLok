@@ -64,7 +64,7 @@ Run your changed example and include the result. Commit only related files. Push
 
 New pull requests run two read-only automation checks in addition to the three-platform build. Dependency review checks GitHub's dependency graph for newly introduced moderate-or-higher known vulnerabilities across runtime, development and unknown scopes. It does not replace Dependabot, CodeQL, license review or human review. The dependency review check is not an approval of a new dependency; Sajid must still approve dependency changes.
 
-The dependency review job runs on the upstream repository. GitHub's dependency-review API returns 403 for fork repositories, so this check is skipped when working in a fork; maintainers should verify dependency changes before merging upstream.
+The dependency review job runs for pull requests whose source branch belongs to the upstream repository. GitHub's dependency-review API returns 403 for pull requests from fork repositories, so the fork job is skipped; maintainers must keep the check enabled and run it for upstream pull requests and verify dependency changes before merging PRs from forks.
 
 Only maintainers should apply or remove the neutral `do not merge`, `needs tests`, `needs docs` and `needs decision` labels. The label check reports failure while any is present; the check runs again when labels change. These labels are separate from WOCS eligibility or difficulty labels. The checks do not merge or close anything. CODEOWNERS requests Sajid's review for policy, dependency, build, grammar and permission-related files; it does not grant access or change required branch review settings. Required check enforcement is a separate repository setting, so maintainers should verify these checks before making them required.
 
