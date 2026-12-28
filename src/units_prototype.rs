@@ -199,15 +199,24 @@ impl Quantity {
         }
         let other_in_self = other.convert_to(self.unit)?;
         let target_scale = self.value.scale.max(other_in_self.value.scale);
-        let a = self
+        let a_factor = 10i128
+            .checked_pow(target_scale - self.value.scale)
+            .ok_or_else(|| UnitError::new("addition scale factor overflow"))?;
+        let b_factor = 10i128
+            .checked_pow(target_scale - other_in_self.value.scale)
+            .ok_or_else(|| UnitError::new("addition scale factor overflow"))?;
+        let a_unscaled = self
             .value
-            .shift_pow10((target_scale - self.value.scale) as i32)?;
-        let b = other_in_self
-            .value
-            .shift_pow10((target_scale - other_in_self.value.scale) as i32)?;
-        let sum = a
             .unscaled
-            .checked_add(b.unscaled)
+            .checked_mul(a_factor)
+            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
+        let b_unscaled = other_in_self
+            .value
+            .unscaled
+            .checked_mul(b_factor)
+            .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
+        let sum = a_unscaled
+            .checked_add(b_unscaled)
             .ok_or_else(|| UnitError::new("addition overflows exact decimal range"))?;
         let value = Decimal::new(sum, target_scale)?;
         Ok(Self {
