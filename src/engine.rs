@@ -172,6 +172,7 @@ enum Expression<'a> {
     List(Vec<Term<'a>>, ElementKind),
     ListEmpty(ElementKind),
     FixedFill(Box<fixed::Fill<'a>>),
+    MatrixOperation(Box<fixed::MatrixOperation<'a>>),
     NestedMake(Box<nested::Spec<'a>>),
     NestedLength(&'a str),
     NestedLeaf(&'a str, Vec<Term<'a>>),
@@ -709,6 +710,9 @@ impl Expression<'_> {
                 let count = table::lookup(values, name)?.borrow().row_count();
                 Ok(Value::Number(Decimal::from(count as i64)))
             }
+            Self::MatrixOperation(operation) => Ok(Value::Fixed(Rc::new(RefCell::new(
+                operation.evaluate(values, &list_budget.lists)?,
+            )))),
             Self::FixedGet(name, position) => {
                 let fixed = fixed::lookup(values, name)?.borrow();
                 let offset = fixed.offset(position, values)?;

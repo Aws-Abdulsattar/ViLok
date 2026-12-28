@@ -355,3 +355,7 @@ Use `set prices to an empty dictionary of number` (also `text` or `boolean`). `s
 ## Approved typed tables
 
 A table is declared with `set expenses to table`, one or more `column item as text` / `column amount as number` / `column paid as boolean` lines, then `end table`. Use `add row "Coffee", 250, yes to expenses`, `cell amount of row 1 of expenses` as a scalar expression, `set cell amount of row 1 of expenses to 275`, `remove row 1 from expenses`, and `rows of expenses` as a Number count. The schema is fixed and rows are ordered and one-based. All column kinds, row arities and names are checked before running, and invalid positions are recoverable data errors. Shared resource and cell/table limits stop execution; whole-table aliases, equality and external capabilities are excluded. See [the source design](design/table-source.md).
+
+## Approved matrix arithmetic
+
+Declare a new result with `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, or `set product to left matrix multiplied by right matrix`. Inputs are numeric matrices; scaling uses a Number literal or name. Addition requires equal shapes, multiplication requires the left column count to match the right row count, and transpose swaps dimensions. Every intermediate operation is checked exact Decimal arithmetic. Numeric overflow and incompatible shapes are recoverable data failures, unlike shared storage/work exhaustion. The result does not alias its inputs. [Design](design/matrix-arithmetic.md).

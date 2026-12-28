@@ -3389,6 +3389,75 @@ impl<'a> Parser<'a> {
     }
 
     #[inline(never)]
+    fn parse_matrix_operation(
+        &mut self,
+        _line: usize,
+        tokens: &[&'a str],
+        names: &mut Names<'a>,
+        _depth: usize,
+    ) -> Result<Action<'a>, String> {
+        use fixed::MatrixOperation;
+        let matrix = |name: &str, names: &Names<'_>| {
+            if names.get(name) != Some(&Kind::Fixed(FixedKind::Matrix)) {
+                return Err("Matrix arithmetic requires a declared numeric matrix.".to_string());
+            }
+            Ok(())
+        };
+        let (target, operation) = match tokens {
+            ["set", target, "to", "transpose", "of", name] => {
+                matrix(name, names)?;
+                (*target, MatrixOperation::Transpose(name))
+            }
+            [
+                "set",
+                target,
+                "to",
+                name,
+                "matrix",
+                "added",
+                "to",
+                other,
+                "matrix",
+            ] => {
+                matrix(name, names)?;
+                matrix(other, names)?;
+                (*target, MatrixOperation::Add(name, other))
+            }
+            ["set", target, "to", name, "matrix", "scaled", "by", scalar] => {
+                matrix(name, names)?;
+                (
+                    *target,
+                    MatrixOperation::Scale(name, fixed_number(scalar, names)?),
+                )
+            }
+            [
+                "set",
+                target,
+                "to",
+                name,
+                "matrix",
+                "multiplied",
+                "by",
+                other,
+                "matrix",
+            ] => {
+                matrix(name, names)?;
+                matrix(other, names)?;
+                (*target, MatrixOperation::Multiply(name, other))
+            }
+            _ => return Err("Use an approved matrix arithmetic statement.".into()),
+        };
+        if names.contains_key(target) {
+            return Err("Use a fresh name for the matrix result.".into());
+        }
+        define(names, target, Kind::Fixed(FixedKind::Matrix))?;
+        Ok(Action::Set(
+            target,
+            Expression::MatrixOperation(Box::new(operation)),
+        ))
+    }
+
+    #[inline(never)]
     fn parse_table_action(
         &mut self,
         line: usize,
@@ -4476,6 +4545,19 @@ impl<'a> Parser<'a> {
                         && names.get(name) == Some(&Kind::Table) =>
                 {
                     Self::parse_table_action
+                }
+                ["set", _, "to", "transpose", "of", name]
+                    if FIXED_CANDIDATE
+                        && names.get(name) == Some(&Kind::Fixed(FixedKind::Matrix)) =>
+                {
+                    Self::parse_matrix_operation
+                }
+                ["set", _, "to", _, "matrix", "added", "to", _, "matrix"]
+                | ["set", _, "to", _, "matrix", "scaled", "by", _]
+                | ["set", _, "to", _, "matrix", "multiplied", "by", _, "matrix"]
+                    if FIXED_CANDIDATE =>
+                {
+                    Self::parse_matrix_operation
                 }
                 ["set", _, "to", "an", "empty", "dictionary", "of", ..]
                 | ["set", "key", _, "of", _, "to", ..]

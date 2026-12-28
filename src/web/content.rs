@@ -100,6 +100,17 @@ show groceries"#,
         default_input: "",
         code: include_str!("../../docs/design/fixed-collections-preview.vilok"),
     },
+    #[cfg(feature = "candidate-fixed-collections")]
+    Example {
+        id: "matrix-arithmetic",
+        category: "Practical examples",
+        title: "Exact matrix arithmetic",
+        difficulty: "Intermediate",
+        description: "Transpose, scale, multiply and add checked matrices without changing their inputs.",
+        expected: "Prints 7.5, 1, 3, 2, -2, 3.75, -6 and 1.25 on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/matrix-arithmetic.vilok"),
+    },
     #[cfg(feature = "candidate-nested-collections")]
     Example {
         id: "nested-values",
@@ -488,6 +499,7 @@ Rules:
 - Set every name before using it on every path.
 - Approved scalar lists use list of, one-based item N of, add, remove item, replace item; for each ... end for; typed tasks use task ... using ... as number/text, give back, end task, with private frames.
 - In ordinary builds: set cells to array of 2 numbers filled with 0; replace item 1 of cells with 3. set grid to matrix of 2 rows and 3 columns filled with 0; set cell 2, 3 of grid to 4. show cell 2, 3 of grid.
+- In ordinary builds: set rotated to transpose of grid; set totals to left matrix added to right matrix; set scaled to grid matrix scaled by 2; set product to left matrix multiplied by right matrix. Use a fresh result name, numeric matrices with compatible shapes, and an ordinary Number scalar.
 - In ordinary builds: set data to nested numbers depth 2 from ((1, 2.5), (), (7)); show leaf at 1, 2 of data. Nested values are immutable; whole collections cannot be copied or passed.
 - In ordinary builds: set amount to big decimal "1.000000000000000000001"; use +, -, * only with matching BigDecimals; set quotient to divide amount by divisor to 40 decimal places. Convert explicitly via text, never silently mix Number and BigDecimal. Explicit legacy opt-out builds must omit these forms.
 - In ordinary builds: set prices to an empty dictionary of number; set key "Coffee" of prices to 250; set price to value of key "Coffee" in prices; set names to keys of prices; set count to number of keys in prices; remove key "Coffee" from prices. Use one scalar kind and exact text keys; never copy the whole dictionary.

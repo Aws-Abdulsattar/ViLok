@@ -446,6 +446,10 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
             cfg!(feature = "candidate-fixed-collections"),
         ),
         (
+            "matrix-arithmetic",
+            cfg!(feature = "candidate-fixed-collections"),
+        ),
+        (
             "nested-values",
             cfg!(feature = "candidate-nested-collections"),
         ),

@@ -20,6 +20,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | [Type inspection](type-inspection.md) | Candidate `type of` expressions and static type checks |
 | [Bounded records](bounded-records.md) | Experimental internal record API, fixed and flexible layouts, resource limits |
 | [Nested collections](nested-collections.md) | Typed immutable nested-value model and approved source path |
+| [Matrix arithmetic](matrix-arithmetic.md) | Exact checked matrix calculations and transpose |
 | [Fixed collections](fixed-collections-preview.md) | Approved array and rectangular matrix grammar |
 | [Typed tables](table-source.md) | Approved table columns, ordered rows, checked cell reads and mutations |
 | [Typed dictionaries](bounded-dictionaries.md) | Approved text-key lookup, checked updates and ordered key snapshots |

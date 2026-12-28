@@ -243,5 +243,15 @@
       "does not match its declared column kind",
       "No steps ran"
     ]
+  },
+  {
+    "name": "approved_matrix_arithmetic",
+    "mode": "run",
+    "source": "set left to matrix of 2 rows and 3 columns filled with 1.25\nset cell 2, 3 of left to -2\nset right to matrix of 3 rows and 2 columns filled with 2\nset product to left matrix multiplied by right matrix\nshow cell 1, 1 of product\nshow cell 2, 2 of product\nset rotated to transpose of left\nshow rows of rotated\nshow columns of rotated\nshow cell 3, 2 of rotated\nset scaled to left matrix scaled by 2\nset totals to left matrix added to scaled matrix\nshow cell 1, 1 of totals\nshow cell 2, 3 of totals\nset cell 1, 1 of totals to 99\nshow cell 1, 1 of left\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "7.5\n1\n3\n2\n-2\n3.75\n-6\n1.25"
+    ]
   }
 ]

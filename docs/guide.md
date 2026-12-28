@@ -87,6 +87,10 @@ remove row 1 from expenses
 
 Table columns have fixed names and kinds (text, number or boolean). Add one value for each column, in order. Row numbers start at one and deleting a row shifts later rows. Read or update one cell by its column and row. `rows of` counts rows. See [the table design and ledger example](design/table-source.md).
 
+## Calculate with matrices
+
+After declaring numeric matrices, use `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, or `set product to left matrix multiplied by right matrix`. Results have a fresh name and never change the input matrices. Addition needs equal shapes, multiplication needs matching inner dimensions, and scaling accepts an ordinary Number. [Example and bounds](design/matrix-arithmetic.md).
+
 ## Build a reusable report
 
 ```text

@@ -181,6 +181,12 @@ show moved
 - Decision: Sajid approved the fixed-schema table source grammar: `set expenses to table` followed by `column item as text`, `column amount as number`, `column paid as boolean`, and `end table`; `add row "Coffee", 250, yes to expenses`; `show cell amount of row 1 of expenses`; `set total to cell amount of row 1 of expenses`; `set cell amount of row 1 of expenses to 275`; `remove row 1 from expenses`; `show rows of expenses`. Rows are ordered, one-based, and newly created tables have no rows. Fixed schemas must be nonempty, uniquely named and scalar-typed. Numeric cells use existing exact Number; boolean maps to the prototype's Flag. Read values are independent scalars. Invalid row positions are recoverable data errors; shared resource exhaustion is not.
 - Compatibility: Normal builds enable `candidate-tables`; `--no-default-features` explicitly opts out. Uses the contributor model and shared resource budget; no table aliases/equality, CSV, filtering, joins, grouping, sorting, nested values, task table inputs or host permissions. [Source design and runnable ledger](design/table-source.md).
 
+### Exact matrix arithmetic
+
+- Date: 2026-12-29
+- Decision: Sajid approved `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, and `set product to left matrix multiplied by right matrix`. Each operation produces an independent fixed numeric matrix and takes declared matrix operands and an ordinary Number literal/name for scaling. Addition requires equal shapes; multiplication requires compatible inner dimensions. Arithmetic preserves existing checked exact Decimal semantics, including intermediate overflow. Shared storage and work limits are fatal; shape mismatch and numeric overflow are recoverable data errors.
+- Compatibility: The existing fixed-collections feature enables these statements in default builds and disables them with explicit legacy opt-out. No new dependencies, permissions, aliases, broadcasting, implicit conversion or release bump. [Matrix arithmetic design and runnable example](design/matrix-arithmetic.md).
+
 ## Open questions
 
 - Additional list-derived operations and task collection signatures not covered by the core decision remain proposals, as do optional values, list-of-record kinds and modules.
