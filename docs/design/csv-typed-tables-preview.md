@@ -16,12 +16,17 @@ serialization uses LF row endings. Fields are quoted only when required, with
 quotes doubled. Values, including text that resembles spreadsheet formulas,
 are preserved as text rather than altered.
 
-`parse_table` validates the CSV and complete schema before returning a typed
-table. `format_table` serializes rows from that same bounded table model. Both
-use byte, row, column, per-cell, and total-work limits; an over-limit result
-returns an error without truncating data. Empty tables serialize as a header
-row and parse back with their schema intact.
+`parse_table` checks the table schema limits before copying column names,
+decodes the CSV and converts complete rows with one shared work counter, then
+validates and appends the rows as one atomic batch. `format_table` validates
+row, column, cell and total-byte limits before copying any table values, and
+charges the copies and serialization to the same work budget. Both use
+byte, row, column, per-cell, and total-work limits; an over-limit result
+returns an error without truncating data or partially changing a table. Empty
+tables serialize as a header row and parse back with their schema intact.
 
-Integration tests use only in-memory expense data, including quoted text,
-Unicode and exact decimal values. CSV parsing and serialization remain a
-proposal, not a file permission or source-language feature.
+Dedicated integration tests compile the bridge in Cargo's normal test suite
+and use only in-memory expense data, including quoted text, Unicode and exact
+decimal values. They exercise schema/type errors, row/column/cell/byte/work
+limits, and the pre-copy serialization checks. CSV parsing and serialization
+remain a proposal, not a file permission or source-language feature.

@@ -2,47 +2,79 @@
 //! CSV text is supplied by the caller; this module never accesses files.
 
 use crate::csv_prototype::{
-    CsvColumnKind, CsvColumnSpec, CsvLimits, CsvSchema, CsvTable, CsvValue, decode_csv, encode_csv,
+    CsvColumnKind, CsvColumnSpec, CsvLimits, CsvSchema, CsvTable, CsvValue, decode_csv_with_work,
+    encode_csv_with_work, spend_work,
 };
 use crate::table_prototype::{Cell, Column, ColumnKind, Table, TableBudget};
 
 pub fn parse_table(input: &str, schema: Vec<Column>, limits: CsvLimits) -> Result<Table, String> {
-    let csv_schema = CsvSchema {
-        columns: schema
-            .iter()
-            .map(|column| CsvColumnSpec {
-                name: column.name.clone(),
-                kind: csv_kind(column.kind),
-            })
-            .collect(),
-    };
-    let parsed = decode_csv(input, &csv_schema, limits)?;
     let budget = table_budget(limits);
     let mut table = Table::empty(schema, budget)?;
+    let mut work = 0usize;
+    let csv_schema = CsvSchema {
+        columns: table
+            .schema()
+            .iter()
+            .map(|column| {
+                spend_work(&mut work, limits.max_work, column.name.len().max(1))?;
+                Ok(CsvColumnSpec {
+                    name: column.name.clone(),
+                    kind: csv_kind(column.kind),
+                })
+            })
+            .collect::<Result<_, String>>()?,
+    };
+    let parsed = decode_csv_with_work(input, &csv_schema, limits, &mut work)?;
+    let mut rows = Vec::new();
+    rows.try_reserve(parsed.rows.len())
+        .map_err(|_| "not enough memory to convert CSV rows".to_string())?;
     for row in parsed.rows {
-        let values = row.into_iter().map(table_cell).collect();
-        table.add_row(values, budget)?;
+        let mut values = Vec::new();
+        values
+            .try_reserve(row.len())
+            .map_err(|_| "not enough memory to convert CSV cells".to_string())?;
+        for value in row {
+            spend_work(&mut work, limits.max_work, csv_value_size(&value).max(1))?;
+            values.push(table_cell(value));
+        }
+        rows.push(values);
     }
+    table.add_rows_with_work(rows, budget, &mut work)?;
     Ok(table)
 }
 
 pub fn format_table(table: &Table, limits: CsvLimits) -> Result<String, String> {
+    let budget = table_budget(limits);
+    let mut work = 0usize;
+    table.validate_for_budget(budget, &mut work)?;
     let schema = CsvSchema {
         columns: table
             .schema()
             .iter()
-            .map(|column| CsvColumnSpec {
-                name: column.name.clone(),
-                kind: csv_kind(column.kind),
+            .map(|column| {
+                spend_work(&mut work, limits.max_work, column.name.len().max(1))?;
+                Ok(CsvColumnSpec {
+                    name: column.name.clone(),
+                    kind: csv_kind(column.kind),
+                })
             })
-            .collect(),
+            .collect::<Result<_, String>>()?,
     };
-    let rows = table
-        .rows()
-        .iter()
-        .map(|row| row.iter().map(csv_value).collect())
-        .collect();
-    encode_csv(&CsvTable { schema, rows }, limits)
+    let mut rows = Vec::new();
+    rows.try_reserve(table.rows().len())
+        .map_err(|_| "not enough memory to serialize table rows".to_string())?;
+    for row in table.rows() {
+        let mut values = Vec::new();
+        values
+            .try_reserve(row.len())
+            .map_err(|_| "not enough memory to serialize table cells".to_string())?;
+        for cell in row {
+            spend_work(&mut work, limits.max_work, cell.byte_size().max(1))?;
+            values.push(csv_value(cell));
+        }
+        rows.push(values);
+    }
+    encode_csv_with_work(&CsvTable { schema, rows }, limits, &mut work)
 }
 
 fn csv_kind(kind: ColumnKind) -> CsvColumnKind {
@@ -61,6 +93,13 @@ fn table_cell(value: CsvValue) -> Cell {
     }
 }
 
+fn csv_value_size(value: &CsvValue) -> usize {
+    match value {
+        CsvValue::Text(value) | CsvValue::Decimal(value) => value.len(),
+        CsvValue::Flag(_) => 1,
+    }
+}
+
 fn csv_value(value: &Cell) -> CsvValue {
     match value {
         Cell::Text(value) => CsvValue::Text(value.clone()),
@@ -75,5 +114,6 @@ fn table_budget(limits: CsvLimits) -> TableBudget {
         max_columns: limits.max_columns,
         max_bytes: limits.max_bytes,
         max_cell_bytes: limits.max_cell_len,
+        max_work: limits.max_work,
     }
 }

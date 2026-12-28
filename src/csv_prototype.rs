@@ -71,6 +71,15 @@ impl Default for CsvLimits {
 }
 
 pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<CsvTable, String> {
+    decode_csv_with_work(input, schema, limits, &mut 0)
+}
+
+pub fn decode_csv_with_work(
+    input: &str,
+    schema: &CsvSchema,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<CsvTable, String> {
     if input.len() > limits.max_bytes {
         return Err(format!(
             "csv input exceeds max bytes limit ({} > {})",
@@ -85,8 +94,7 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
             limits.max_columns
         ));
     }
-    let mut work = 0usize;
-    let raw_rows = parse_raw_rows(input, limits, &mut work)?;
+    let raw_rows = parse_raw_rows(input, limits, work)?;
     if raw_rows.is_empty() {
         return Err("csv input is missing required header row".to_string());
     }
@@ -100,7 +108,7 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
     }
     for (idx, (got, spec)) in header.iter().zip(schema.columns.iter()).enumerate() {
         spend_work(
-            &mut work,
+            work,
             limits.max_work,
             got.len().saturating_add(spec.name.len()),
         )?;
@@ -134,12 +142,15 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
         }
         let mut parsed = Vec::with_capacity(schema.columns.len());
         for (c_idx, (cell, spec)) in raw_row.iter().zip(schema.columns.iter()).enumerate() {
-            spend_work(&mut work, limits.max_work, cell.len().max(1))?;
+            spend_work(work, limits.max_work, cell.len().max(1))?;
             let col_num = c_idx + 1;
             let val = convert_cell(cell, spec.kind, row_num, col_num)?;
             parsed.push(val);
         }
         rows.push(parsed);
+    }
+    for column in &schema.columns {
+        spend_work(work, limits.max_work, column.name.len().max(1))?;
     }
     Ok(CsvTable {
         schema: schema.clone(),
@@ -148,6 +159,14 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
 }
 
 pub fn encode_csv(table: &CsvTable, limits: CsvLimits) -> Result<String, String> {
+    encode_csv_with_work(table, limits, &mut 0)
+}
+
+pub fn encode_csv_with_work(
+    table: &CsvTable,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<String, String> {
     if table.schema.columns.is_empty() || table.schema.columns.len() > limits.max_columns {
         return Err(format!(
             "schema column count {} is outside 1..={}",
@@ -163,22 +182,21 @@ pub fn encode_csv(table: &CsvTable, limits: CsvLimits) -> Result<String, String>
         ));
     }
     let mut out = String::new();
-    let mut work = 0usize;
     for (i, col) in table.schema.columns.iter().enumerate() {
         if i > 0 {
-            push_checked(&mut out, ',', limits.max_bytes, &mut work, limits.max_work)?;
+            push_checked(&mut out, ',', limits.max_bytes, work, limits.max_work)?;
         }
-        append_escaped_field(&mut out, &col.name, limits, &mut work)?;
+        append_escaped_field(&mut out, &col.name, limits, work)?;
     }
     for row in &table.rows {
         if row.len() != table.schema.columns.len() {
             return Err("row length does not match schema column count".to_string());
         }
-        spend_work(&mut work, limits.max_work, 1)?;
-        push_checked(&mut out, '\n', limits.max_bytes, &mut work, limits.max_work)?;
+        spend_work(work, limits.max_work, 1)?;
+        push_checked(&mut out, '\n', limits.max_bytes, work, limits.max_work)?;
         for (i, val) in row.iter().enumerate() {
             if i > 0 {
-                push_checked(&mut out, ',', limits.max_bytes, &mut work, limits.max_work)?;
+                push_checked(&mut out, ',', limits.max_bytes, work, limits.max_work)?;
             }
             let text = match val {
                 CsvValue::Text(s) => s.as_str(),
@@ -186,7 +204,7 @@ pub fn encode_csv(table: &CsvTable, limits: CsvLimits) -> Result<String, String>
                 CsvValue::Flag(true) => "true",
                 CsvValue::Flag(false) => "false",
             };
-            append_escaped_field(&mut out, text, limits, &mut work)?;
+            append_escaped_field(&mut out, text, limits, work)?;
         }
     }
     Ok(out)
@@ -451,7 +469,7 @@ fn parse_raw_rows(
     Ok(rows)
 }
 
-fn spend_work(work: &mut usize, max_work: usize, amount: usize) -> Result<(), String> {
+pub(crate) fn spend_work(work: &mut usize, max_work: usize, amount: usize) -> Result<(), String> {
     *work = work
         .checked_add(amount)
         .ok_or_else(|| "csv work counter overflow".to_string())?;
