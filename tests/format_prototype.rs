@@ -65,7 +65,7 @@ fn rejects_malformed_braces_uppercase_names_and_collections() {
 
 #[test]
 fn enforces_output_budget_before_allocation() {
-    let bindings = [("text", FormatValue::Text("0123456789".to_string())];
+    let bindings = [("text", FormatValue::Text("0123456789".to_string()))];
     let err = format_bounded("val={text}", &bindings, 10).unwrap_err();
     assert!(err.message.contains("exceeds output budget"));
 }
