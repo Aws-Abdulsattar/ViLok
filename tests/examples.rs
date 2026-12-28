@@ -47,43 +47,48 @@ fn assert_success(output: &Output) {
     );
 }
 
-#[test]
-fn every_example_checks_without_prompting() {
-    let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+fn discover_examples(examples_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = std::fs::read_dir(examples_dir)
+        .map_err(|error| format!("failed to read {}: {error}", examples_dir.display()))?;
 
-    let entries = std::fs::read_dir(&examples_dir)
-        .unwrap_or_else(|error| panic!("failed to read {}: {error}", examples_dir.display()))
-        .collect::<std::io::Result<Vec<_>>>()
-        .unwrap_or_else(|error| {
-            panic!(
+    let mut paths = Vec::new();
+
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            format!(
                 "failed to read an entry in {}: {error}",
                 examples_dir.display()
             )
-        });
+        })?;
 
-    let mut paths = entries
-        .into_iter()
-        .filter_map(|entry| {
-            let path = entry.path();
-            let file_type = entry
-                .file_type()
-                .unwrap_or_else(|error| panic!("failed to inspect {}: {error}", path.display()));
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?;
 
-            if file_type.is_file() && path.extension() == Some(std::ffi::OsStr::new("vilok")) {
-                Some(path)
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
+        if file_type.is_file() && path.extension() == Some(std::ffi::OsStr::new("vilok")) {
+            paths.push(path);
+        }
+    }
 
     paths.sort();
 
-    assert!(
-        !paths.is_empty(),
-        "no .vilok example files found in {}",
-        examples_dir.display()
-    );
+    if paths.is_empty() {
+        return Err(format!(
+            "no .vilok example files found in {}",
+            examples_dir.display()
+        ));
+    }
+
+    Ok(paths)
+}
+
+#[test]
+fn every_example_checks_without_prompting() {
+    let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let paths = discover_examples(&examples_dir).unwrap_or_else(|error| panic!("{error}"));
+
+    println!("Discovered {} .vilok examples.", paths.len());
 
     for path in paths {
         let output = check(&path);
@@ -107,6 +112,45 @@ fn every_example_checks_without_prompting() {
             path.display()
         );
     }
+}
+
+#[test]
+fn empty_examples_directory_returns_clear_error() {
+    let temp_dir =
+        std::env::temp_dir().join(format!("vilok-empty-examples-{}", std::process::id()));
+
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    let result = discover_examples(&temp_dir);
+
+    assert!(result.is_err());
+    assert!(
+        result
+            .unwrap_err()
+            .contains("no .vilok example files found")
+    );
+
+    std::fs::remove_dir_all(&temp_dir).unwrap();
+}
+
+#[test]
+fn directories_with_vilok_extension_are_ignored() {
+    let temp_dir =
+        std::env::temp_dir().join(format!("vilok-non-regular-examples-{}", std::process::id()));
+
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    let fake_example = temp_dir.join("fake.vilok");
+    std::fs::create_dir(&fake_example).unwrap();
+
+    let real_example = temp_dir.join("real.vilok");
+    std::fs::write(&real_example, "").unwrap();
+
+    let result = discover_examples(&temp_dir).unwrap();
+
+    assert_eq!(result, vec![real_example]);
+
+    std::fs::remove_dir_all(&temp_dir).unwrap();
 }
 
 #[test]
