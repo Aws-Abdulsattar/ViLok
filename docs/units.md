@@ -13,8 +13,8 @@ Ordinary dimensionless numbers remain unchanged and cannot be silently coerced i
 
 ## Reviewed Unit Set (Exact Decimal Factors)
 
-- **Length:** `millimetres` (`0.001 m²), `centimetres` (`0.01 m²), `metres` (`1 m²), `kilometres` (`1000 m`).
-- **Area:** `square centimetres` (`0.0001 m²), `square metres` (`1 m²), `square kilometres` (`1000000 m²).
+- **Length:** `millimetres` (`0.001 m`), `centimetres` (`0.01 m`), `metres` (`1 m`), `kilometres` (`1000 m`).
+- **Area:** `square centimetres` (`0.0001 m²`), `square metres` (`1 m²`), `square kilometres` (`1000000 m²`).
 - **Mass:** `grams` (`0.001 kg`), `kilograms` (`1 kg`), `tonnes` (`1000 kg`).
 
 ## Arithmetic & Error Semantics
