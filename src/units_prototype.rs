@@ -275,6 +275,9 @@ impl Quantity {
     }
 
     pub fn convert_to(self, target: Unit) -> Result<Self, UnitError> {
+        if self.unit == target {
+            return Ok(self);
+        }
         if self.unit.dimension() != target.dimension() {
             return Err(UnitError::new("cross-dimension conversion is not allowed"));
         }

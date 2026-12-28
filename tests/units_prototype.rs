@@ -152,3 +152,59 @@ fn quantity_subtraction_and_inexact_duration_conversions_are_checked() {
     assert_eq!(Unit::parse("litres").unwrap(), Unit::Litre);
     assert!(Unit::parse("fortnight").is_err());
 }
+
+#[test]
+fn same_unit_conversion_preserves_exact_temperature_values() {
+    let exact = Quantity::new(Decimal::new(33, 0).unwrap(), Unit::Fahrenheit);
+    assert_eq!(exact.convert_to(Unit::Fahrenheit).unwrap(), exact);
+    assert_eq!(
+        Quantity::new(Decimal::new(-40, 0).unwrap(), Unit::Celsius)
+            .convert_to(Unit::Fahrenheit)
+            .unwrap()
+            .value
+            .format_canonical(),
+        "-40"
+    );
+}
+
+#[test]
+fn duration_precision_and_range_boundaries_fail_without_rounding() {
+    let one_millisecond = Quantity::new(Decimal::new(1, 0).unwrap(), Unit::Millisecond);
+    assert_eq!(
+        one_millisecond
+            .convert_to(Unit::Second)
+            .unwrap()
+            .value
+            .format_canonical(),
+        "0.001"
+    );
+
+    let tiny_seconds = Quantity::new(Decimal::new(1, 12).unwrap(), Unit::Second);
+    assert!(
+        tiny_seconds
+            .convert_to(Unit::Minute)
+            .unwrap_err()
+            .message
+            .contains("no exact decimal")
+    );
+
+    let maximum_hours = Quantity::new(Decimal::new(i128::MAX, 0).unwrap(), Unit::Hour);
+    assert!(
+        maximum_hours
+            .convert_to(Unit::Millisecond)
+            .unwrap_err()
+            .message
+            .contains("overflows exact decimal range")
+    );
+    let max_scale_milliseconds = Quantity::new(
+        Decimal::new(1, Decimal::MAX_SCALE).unwrap(),
+        Unit::Millisecond,
+    );
+    assert!(
+        max_scale_milliseconds
+            .convert_to(Unit::Hour)
+            .unwrap_err()
+            .message
+            .contains("exceeds max precision")
+    );
+}
