@@ -1,0 +1,561 @@
+//! Isolated, bounded typed in-memory table prototype.
+//! No public ViLok syntax, host I/O, unsafe code, or external dependencies.
+
+#![forbid(unsafe_code)]
+
+pub const MAX_TABLE_ROWS: usize = 512;
+pub const MAX_TABLE_COLUMNS: usize = 32;
+pub const MAX_TABLE_BYTES: usize = 65_536;
+pub const MAX_TABLE_CELL_BYTES: usize = 1_024;
+pub const MAX_NUMBER_BYTES: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnKind {
+    Text,
+    Number,
+    Flag,
+}
+
+impl ColumnKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Number => "number",
+            Self::Flag => "flag",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Column {
+    pub name: String,
+    pub kind: ColumnKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cell {
+    Text(String),
+    Number(String),
+    Flag(bool),
+}
+
+impl Cell {
+    fn kind(&self) -> ColumnKind {
+        match self {
+            Self::Text(_) => ColumnKind::Text,
+            Self::Number(_) => ColumnKind::Number,
+            Self::Flag(_) => ColumnKind::Flag,
+        }
+    }
+
+    fn byte_size(&self) -> usize {
+        match self {
+            Self::Text(value) | Self::Number(value) => value.len(),
+            Self::Flag(_) => 1,
+        }
+    }
+
+    fn validate(&self, budget: TableBudget) -> Result<(), String> {
+        if self.byte_size() > budget.max_cell_bytes {
+            return Err(format!(
+                "cell size {} exceeds limit {}",
+                self.byte_size(),
+                budget.max_cell_bytes
+            ));
+        }
+        if let Self::Number(value) = self
+            && (value.len() > MAX_NUMBER_BYTES || !is_exact_decimal(value))
+        {
+            return Err(format!("invalid exact number {value:?}"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableBudget {
+    pub max_rows: usize,
+    pub max_columns: usize,
+    pub max_bytes: usize,
+    pub max_cell_bytes: usize,
+}
+
+impl Default for TableBudget {
+    fn default() -> Self {
+        Self {
+            max_rows: MAX_TABLE_ROWS,
+            max_columns: MAX_TABLE_COLUMNS,
+            max_bytes: MAX_TABLE_BYTES,
+            max_cell_bytes: MAX_TABLE_CELL_BYTES,
+        }
+    }
+}
+
+/// A fixed-schema table with ordered rows and one-based public row positions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Table {
+    schema: Vec<Column>,
+    rows: Vec<Vec<Cell>>,
+    byte_size: usize,
+}
+
+impl Table {
+    pub fn empty(schema: Vec<Column>, budget: TableBudget) -> Result<Self, String> {
+        validate_schema(&schema, budget)?;
+        let byte_size = schema.iter().try_fold(0usize, |total, column| {
+            total
+                .checked_add(column.name.len())
+                .ok_or_else(|| "table byte size overflow".to_string())
+        })?;
+        check_byte_limit(byte_size, budget)?;
+        Ok(Self {
+            schema,
+            rows: Vec::new(),
+            byte_size,
+        })
+    }
+
+    pub fn schema(&self) -> &[Column] {
+        &self.schema
+    }
+
+    pub fn rows(&self) -> &[Vec<Cell>] {
+        &self.rows
+    }
+
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn cell(&self, row: usize, column: &str) -> Result<&Cell, String> {
+        let row_index = self.row_index(row)?;
+        let column_index = self.column_index(column)?;
+        Ok(&self.rows[row_index][column_index])
+    }
+
+    /// Appends a complete row. Validation finishes before the table changes.
+    pub fn add_row(&mut self, values: Vec<Cell>, budget: TableBudget) -> Result<(), String> {
+        let current_size = self.validate_budget(budget)?;
+        if self.rows.len() >= budget.max_rows {
+            return Err(format!("table row count exceeds limit {}", budget.max_rows));
+        }
+        if values.len() != self.schema.len() {
+            return Err(format!(
+                "row has {} cells, expected {}",
+                values.len(),
+                self.schema.len()
+            ));
+        }
+
+        let mut row_bytes = 0usize;
+        for (value, column) in values.iter().zip(&self.schema) {
+            validate_cell_for_column(value, column, budget)?;
+            row_bytes = row_bytes
+                .checked_add(value.byte_size())
+                .ok_or_else(|| "table byte size overflow".to_string())?;
+        }
+        let new_size = current_size
+            .checked_add(row_bytes)
+            .ok_or_else(|| "table byte size overflow".to_string())?;
+        check_byte_limit(new_size, budget)?;
+
+        self.rows.push(values);
+        self.byte_size = new_size;
+        Ok(())
+    }
+
+    /// Replaces one cell. A failed update leaves both the cell and budget unchanged.
+    pub fn update_cell(
+        &mut self,
+        row: usize,
+        column: &str,
+        value: Cell,
+        budget: TableBudget,
+    ) -> Result<(), String> {
+        let current_size = self.validate_budget(budget)?;
+        let row_index = self.row_index(row)?;
+        let column_index = self.column_index(column)?;
+        let column_spec = &self.schema[column_index];
+        validate_cell_for_column(&value, column_spec, budget)?;
+
+        let previous_size = self.rows[row_index][column_index].byte_size();
+        let new_size = current_size
+            .checked_sub(previous_size)
+            .and_then(|size| size.checked_add(value.byte_size()))
+            .ok_or_else(|| "table byte size overflow".to_string())?;
+        check_byte_limit(new_size, budget)?;
+
+        self.rows[row_index][column_index] = value;
+        self.byte_size = new_size;
+        Ok(())
+    }
+
+    /// Removes and returns a row by its one-based position.
+    pub fn delete_row(&mut self, row: usize) -> Result<Vec<Cell>, String> {
+        let row_index = self.row_index(row)?;
+        let removed = self.rows.remove(row_index);
+        let removed_size = removed.iter().map(Cell::byte_size).sum::<usize>();
+        self.byte_size -= removed_size;
+        Ok(removed)
+    }
+
+    fn row_index(&self, row: usize) -> Result<usize, String> {
+        if row == 0 || row > self.rows.len() {
+            return Err(format!(
+                "row {row} is outside the table; valid rows are 1 through {}",
+                self.rows.len()
+            ));
+        }
+        Ok(row - 1)
+    }
+
+    fn column_index(&self, name: &str) -> Result<usize, String> {
+        self.schema
+            .iter()
+            .position(|column| column.name == name)
+            .ok_or_else(|| format!("unknown column {name:?}"))
+    }
+
+    fn validate_budget(&self, budget: TableBudget) -> Result<usize, String> {
+        if self.schema.len() > budget.max_columns {
+            return Err(format!(
+                "table column count {} exceeds limit {}",
+                self.schema.len(),
+                budget.max_columns
+            ));
+        }
+        if self.rows.len() > budget.max_rows {
+            return Err(format!(
+                "table row count {} exceeds limit {}",
+                self.rows.len(),
+                budget.max_rows
+            ));
+        }
+        let mut size = self.schema.iter().try_fold(0usize, |total, column| {
+            total
+                .checked_add(column.name.len())
+                .ok_or_else(|| "table byte size overflow".to_string())
+        })?;
+        for row in &self.rows {
+            for (cell, column) in row.iter().zip(&self.schema) {
+                validate_cell_for_column(cell, column, budget)?;
+                size = size
+                    .checked_add(cell.byte_size())
+                    .ok_or_else(|| "table byte size overflow".to_string())?;
+            }
+        }
+        check_byte_limit(size, budget)?;
+        Ok(size)
+    }
+}
+
+fn validate_schema(schema: &[Column], budget: TableBudget) -> Result<(), String> {
+    if schema.is_empty() {
+        return Err("table schema must contain at least one column".to_string());
+    }
+    if schema.len() > budget.max_columns {
+        return Err(format!(
+            "table column count {} exceeds limit {}",
+            schema.len(),
+            budget.max_columns
+        ));
+    }
+    for (index, column) in schema.iter().enumerate() {
+        if !is_valid_name(&column.name) {
+            return Err(format!("invalid column name {:?}", column.name));
+        }
+        if schema[..index]
+            .iter()
+            .any(|previous| previous.name == column.name)
+        {
+            return Err(format!("duplicate column {:?}", column.name));
+        }
+    }
+    Ok(())
+}
+
+fn validate_cell_for_column(
+    cell: &Cell,
+    column: &Column,
+    budget: TableBudget,
+) -> Result<(), String> {
+    if cell.kind() != column.kind {
+        return Err(format!(
+            "column {:?} expects {}, got {}",
+            column.name,
+            column.kind.name(),
+            cell.kind().name()
+        ));
+    }
+    cell.validate(budget)
+}
+
+fn check_byte_limit(size: usize, budget: TableBudget) -> Result<(), String> {
+    if size > budget.max_bytes {
+        return Err(format!(
+            "table size {size} exceeds byte limit {}",
+            budget.max_bytes
+        ));
+    }
+    Ok(())
+}
+
+fn is_valid_name(name: &str) -> bool {
+    let mut chars = name.bytes();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_lowercase() {
+        return false;
+    }
+    let mut previous_underscore = false;
+    for byte in chars {
+        if byte == b'_' {
+            if previous_underscore {
+                return false;
+            }
+            previous_underscore = true;
+        } else if byte.is_ascii_lowercase() {
+            previous_underscore = false;
+        } else {
+            return false;
+        }
+    }
+    !previous_underscore
+}
+
+fn is_exact_decimal(value: &str) -> bool {
+    let unsigned = value.strip_prefix('-').unwrap_or(value);
+    if unsigned.is_empty() {
+        return false;
+    }
+    let mut parts = unsigned.split('.');
+    let Some(whole) = parts.next() else {
+        return false;
+    };
+    if whole.is_empty() || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    match parts.next() {
+        None => true,
+        Some(fraction) => {
+            !fraction.is_empty()
+                && fraction.bytes().all(|byte| byte.is_ascii_digit())
+                && parts.next().is_none()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn expense_schema() -> Vec<Column> {
+        vec![
+            Column {
+                name: "item".into(),
+                kind: ColumnKind::Text,
+            },
+            Column {
+                name: "amount".into(),
+                kind: ColumnKind::Number,
+            },
+            Column {
+                name: "paid".into(),
+                kind: ColumnKind::Flag,
+            },
+        ]
+    }
+
+    fn expense_table() -> Table {
+        let mut table = Table::empty(expense_schema(), TableBudget::default()).unwrap();
+        table
+            .add_row(
+                vec![
+                    Cell::Text("Coffee".into()),
+                    Cell::Number("250".into()),
+                    Cell::Flag(true),
+                ],
+                TableBudget::default(),
+            )
+            .unwrap();
+        table
+            .add_row(
+                vec![
+                    Cell::Text("Lunch".into()),
+                    Cell::Number("12.50".into()),
+                    Cell::Flag(false),
+                ],
+                TableBudget::default(),
+            )
+            .unwrap();
+        table
+    }
+
+    #[test]
+    fn expense_ledger_reads_updates_and_deletes_ordered_rows() {
+        let mut expenses = expense_table();
+        assert_eq!(expenses.row_count(), 2);
+        assert_eq!(
+            expenses.cell(1, "item").unwrap(),
+            &Cell::Text("Coffee".into())
+        );
+        assert_eq!(
+            expenses.cell(2, "amount").unwrap(),
+            &Cell::Number("12.50".into())
+        );
+
+        expenses
+            .update_cell(2, "paid", Cell::Flag(true), TableBudget::default())
+            .unwrap();
+        assert_eq!(expenses.cell(2, "paid").unwrap(), &Cell::Flag(true));
+
+        let removed = expenses.delete_row(1).unwrap();
+        assert_eq!(removed[0], Cell::Text("Coffee".into()));
+        assert_eq!(expenses.row_count(), 1);
+        assert_eq!(
+            expenses.cell(1, "item").unwrap(),
+            &Cell::Text("Lunch".into())
+        );
+    }
+
+    #[test]
+    fn rejects_empty_and_duplicate_schemas_and_invalid_names() {
+        assert!(
+            Table::empty(Vec::new(), TableBudget::default())
+                .unwrap_err()
+                .contains("at least one column")
+        );
+        let duplicate = vec![
+            Column {
+                name: "item".into(),
+                kind: ColumnKind::Text,
+            },
+            Column {
+                name: "item".into(),
+                kind: ColumnKind::Number,
+            },
+        ];
+        assert!(
+            Table::empty(duplicate, TableBudget::default())
+                .unwrap_err()
+                .contains("duplicate column")
+        );
+
+        let invalid = vec![Column {
+            name: "Item".into(),
+            kind: ColumnKind::Text,
+        }];
+        assert!(
+            Table::empty(invalid, TableBudget::default())
+                .unwrap_err()
+                .contains("invalid column name")
+        );
+    }
+
+    #[test]
+    fn wrong_row_width_type_missing_column_and_indexes_are_errors() {
+        let mut table = Table::empty(expense_schema(), TableBudget::default()).unwrap();
+        assert!(
+            table
+                .add_row(vec![Cell::Text("Coffee".into())], TableBudget::default())
+                .unwrap_err()
+                .contains("expected 3")
+        );
+        assert!(
+            table
+                .add_row(
+                    vec![
+                        Cell::Text("Coffee".into()),
+                        Cell::Text("250".into()),
+                        Cell::Flag(true),
+                    ],
+                    TableBudget::default(),
+                )
+                .unwrap_err()
+                .contains("expects number")
+        );
+        table
+            .add_row(
+                vec![
+                    Cell::Text("Coffee".into()),
+                    Cell::Number("250".into()),
+                    Cell::Flag(true),
+                ],
+                TableBudget::default(),
+            )
+            .unwrap();
+        assert!(
+            table
+                .cell(1, "missing")
+                .unwrap_err()
+                .contains("unknown column")
+        );
+        assert!(table.cell(0, "item").is_err());
+        assert!(table.cell(2, "item").is_err());
+        assert!(table.delete_row(2).is_err());
+    }
+
+    #[test]
+    fn failed_insert_and_update_are_atomic_and_obey_host_budgets() {
+        let mut table = Table::empty(expense_schema(), TableBudget::default()).unwrap();
+        let row = vec![
+            Cell::Text("Coffee".into()),
+            Cell::Number("250".into()),
+            Cell::Flag(true),
+        ];
+        let tight = TableBudget {
+            max_rows: 1,
+            max_columns: 3,
+            max_bytes: 20,
+            max_cell_bytes: 8,
+        };
+        assert!(table.add_row(row.clone(), tight).is_err());
+        assert_eq!(table.row_count(), 0);
+
+        table.add_row(row, TableBudget::default()).unwrap();
+        let before = table.clone();
+        assert!(
+            table
+                .update_cell(
+                    1,
+                    "item",
+                    Cell::Text("A much longer item name".into()),
+                    tight,
+                )
+                .is_err()
+        );
+        assert_eq!(table, before);
+        assert!(
+            table
+                .add_row(
+                    vec![
+                        Cell::Text("Tea".into()),
+                        Cell::Number("1e3".into()),
+                        Cell::Flag(true),
+                    ],
+                    TableBudget::default(),
+                )
+                .is_err()
+        );
+        assert_eq!(table.row_count(), 1);
+    }
+
+    #[test]
+    fn empty_data_table_has_schema_and_can_add_first_row() {
+        let mut table = Table::empty(expense_schema(), TableBudget::default()).unwrap();
+        assert_eq!(table.schema().len(), 3);
+        assert_eq!(table.rows().len(), 0);
+        table
+            .add_row(
+                vec![
+                    Cell::Text(String::new()),
+                    Cell::Number("0".into()),
+                    Cell::Flag(false),
+                ],
+                TableBudget::default(),
+            )
+            .unwrap();
+        assert_eq!(table.row_count(), 1);
+    }
+}
