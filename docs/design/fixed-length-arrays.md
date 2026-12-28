@@ -2,6 +2,8 @@
 
 Use an array for twelve monthly totals, where an accidental thirteenth value would be a mistake. Use a list for a growing collection, such as an open shopping list. The Rust prototype in [fixed_array_prototype.rs](../../src/fixed_array_prototype.rs) is **not** part of ViLok's parser, runtime or public syntax.
 
+A [source preview](fixed-collections-preview.md) exercises the proposed spelling through the real checker and CLI in opt-in builds. Default builds still reject these commands.
+
 ## Candidate program
 
 ```vilok

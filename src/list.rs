@@ -575,13 +575,17 @@ impl RunBudget {
 
     /// Charges one element visit.
     fn charge_step(&self) -> Result<(), ListError> {
+        self.charge_steps(1)
+    }
+
+    pub(crate) fn charge_steps(&self, count: usize) -> Result<(), ListError> {
         let mut counters = self.counters.borrow_mut();
-        if counters.iterations >= self.limits.max_iterations {
+        if count > self.limits.max_iterations - counters.iterations {
             return Err(ListError::TooManySteps {
                 limit: self.limits.max_iterations,
             });
         }
-        counters.iterations += 1;
+        counters.iterations += count;
         Ok(())
     }
 }
