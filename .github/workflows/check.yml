@@ -18,6 +18,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Exercise independently gated immutable nested source values
+        run: cargo test --locked --features candidate-nested-collections --test nested_collections_source
       - name: Exercise opt-in fixed-collection CLI and bounds
         run: cargo test --locked --features candidate-fixed-collections --test fixed_collections_source
       - run: cargo fmt --manifest-path proofs/read-only-capability/Cargo.toml --check

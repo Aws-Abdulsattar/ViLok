@@ -6,7 +6,7 @@ mod nested_collection_prototype;
 use nested_collection_prototype::{
     CollectionError, CollectionValue, ErrorKind, Limits, Value, ValueType,
 };
-use vilok::decimal::Decimal;
+use vilok::decimal::{self, Decimal};
 
 fn number(value: &str) -> Value {
     Value::number(value.parse::<Decimal>().expect("valid test number"))
@@ -291,4 +291,16 @@ fn resource_limit_errors_are_separate_from_type_errors() {
 
     assert!(!mismatch.is_resource_limit());
     assert!(exhausted.is_resource_limit());
+}
+
+#[test]
+fn scalar_projection_and_consuming_root_preserve_ownership() {
+    use nested_collection_prototype::ScalarRef;
+    let tree = Value::collection(numbers(&["1.25"], Limits::default()));
+    assert!(tree.scalar_ref().is_none());
+    let owned = tree.into_collection().unwrap();
+    assert_eq!(
+        owned.items()[0].scalar_ref(),
+        Some(ScalarRef::Number("1.25".parse().unwrap()))
+    );
 }

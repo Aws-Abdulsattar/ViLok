@@ -350,6 +350,11 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
             "This name might have no value here. Set it first on every path, or write the text in double quotes.".into()
         }
     })?;
+    if matches!(kind, Kind::Nested(_)) {
+        return Err(
+            "Select a scalar leaf; whole nested collections cannot be passed as values.".into(),
+        );
+    }
     if matches!(kind, Kind::Fixed(_)) {
         return Err("Select an array item or matrix cell; a fixed collection cannot be copied or passed as a value.".into());
     }
@@ -362,6 +367,9 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         Some(Kind::Text | Kind::Number | Kind::Boolean) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
         )),
+        Some(Kind::Nested(_)) => {
+            Err("This is an immutable nested collection, not an ordinary list.".into())
+        }
         Some(Kind::Fixed(_)) => Err(format!(
             "'{name}' has a fixed shape, not a list. Read or replace a single entry."
         )),
@@ -379,7 +387,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         Kind::Text => Some(ElementKind::Text),
         Kind::Number => Some(ElementKind::Decimal),
         Kind::Boolean => Some(ElementKind::Boolean),
-        Kind::Fixed(_) | Kind::List(_) | Kind::Record => None,
+        Kind::Nested(_) | Kind::Fixed(_) | Kind::List(_) | Kind::Record => None,
     }
 }
 
@@ -411,6 +419,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Boolean => "yes or no values",
         Kind::List(_) => "lists",
         Kind::Fixed(kind) => kind.description(),
+        Kind::Nested(_) => "nested collection",
         Kind::Record => "records",
     }
 }
@@ -422,10 +431,152 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::Boolean => "a yes/no value",
         Kind::List(_) => "a list",
         Kind::Fixed(kind) => kind.description(),
+        Kind::Nested(_) => "nested collection",
         Kind::Record => "a record",
     }
 }
 
+// Experimental literal grammar is deliberately distinct from ordinary lists.
+fn nested_tree<'a>(
+    parts: &[&'a str],
+    pos: &mut usize,
+    names: &Names<'_>,
+    shape: nested::Shape,
+    remaining: usize,
+    nodes: &mut usize,
+) -> Result<nested::Tree<'a>, String> {
+    *nodes += 1;
+    if *nodes > crate::list::DEFAULT_MAX_RUN_ELEMENTS {
+        return Err("Too many elements in a nested literal.".into());
+    }
+    if remaining == 0 {
+        let word = parts
+            .get(*pos)
+            .ok_or_else(|| "Expected a scalar leaf.".to_owned())?;
+        let (value, kind) = term(word, names)?;
+        if kind != shape.scalar() {
+            return Err(format!(
+                "Nested leaves must be {}.",
+                kind_name(shape.scalar())
+            ));
+        }
+        *pos += 1;
+        return Ok(nested::Tree::Leaf(value));
+    }
+    if parts.get(*pos) != Some(&"(") {
+        return Err("Open each nested collection with '(' at its declared depth.".into());
+    }
+    *pos += 1;
+    let mut items = Vec::new();
+    if parts.get(*pos) == Some(&")") {
+        *pos += 1;
+        return Ok(nested::Tree::Branch(items));
+    }
+    loop {
+        if items.len() >= ListLimits::default().max_elements {
+            return Err("Too many items at this nesting level.".into());
+        }
+        let child = nested_tree(parts, pos, names, shape, remaining - 1, nodes)?;
+        items
+            .try_reserve(1)
+            .map_err(|_| "Could not reserve space for the nested literal.".to_owned())?;
+        items.push(child);
+        match parts.get(*pos) {
+            Some(&",") => *pos += 1,
+            Some(&")") => {
+                *pos += 1;
+                break;
+            }
+            _ => {
+                return Err(
+                    "Separate nested items with a comma and close each group with ')'.".into(),
+                );
+            }
+        }
+    }
+    Ok(nested::Tree::Branch(items))
+}
+
+fn nested_creation<'a>(
+    name: &'a str,
+    ty: &str,
+    depth: &str,
+    parts: &[&'a str],
+    names: &mut Names<'a>,
+) -> Result<Action<'a>, String> {
+    let kind = match ty {
+        "numbers" => ElementKind::Decimal,
+        "text" => ElementKind::Text,
+        "booleans" => ElementKind::Boolean,
+        _ => return Err("Use numbers, text or booleans as the nested leaf type.".into()),
+    };
+    let max = crate::nested_collection_prototype::Limits::default().max_depth;
+    let depth = depth
+        .parse::<usize>()
+        .ok()
+        .filter(|v| (2..=max).contains(v))
+        .ok_or_else(|| format!("Choose a literal nesting depth from 2 to {max}."))?;
+    if names.contains_key(name) {
+        return Err(format!(
+            "'{name}' already exists. Choose a fresh name for this immutable collection."
+        ));
+    }
+    let shape = nested::Shape { kind, depth };
+    let mut pos = 0;
+    let mut nodes = 0;
+    let tree = nested_tree(parts, &mut pos, names, shape, depth, &mut nodes)?;
+    if pos != parts.len() {
+        return Err("Unexpected words after the nested literal.".into());
+    }
+    define(names, name, Kind::Nested(shape))?;
+    Ok(Action::Set(
+        name,
+        Expression::NestedMake(Box::new(nested::Spec { shape, tree })),
+    ))
+}
+
+fn nested_read<'a>(
+    parts: &[&'a str],
+    pos: &mut usize,
+    names: &Names<'_>,
+) -> Result<(Expression<'a>, Kind), String> {
+    *pos += 2;
+    let mut indices = Vec::new();
+    loop {
+        if indices.len() >= crate::nested_collection_prototype::Limits::default().max_depth {
+            return Err("This nested path exceeds the depth limit.".into());
+        }
+        let index = parts
+            .get(*pos)
+            .ok_or_else(|| "A path needs one numeric position per level.".to_owned())?;
+        indices.push(fixed_number(index, names)?);
+        *pos += 1;
+        match parts.get(*pos) {
+            Some(&",") => *pos += 1,
+            Some(&"of") => {
+                *pos += 1;
+                break;
+            }
+            _ => return Err("Separate nested positions with commas, then write 'of name'.".into()),
+        }
+    }
+    let name = parts
+        .get(*pos)
+        .ok_or_else(|| "A path needs a nested collection name after 'of'.".to_owned())?;
+    let Some(Kind::Nested(shape)) = names.get(name) else {
+        return Err("A leaf path needs a nested collection.".into());
+    };
+    if indices.len() != shape.depth {
+        return Err(format!(
+            "This collection needs exactly {} positions.",
+            shape.depth
+        ));
+    }
+    *pos += 1;
+    Ok((Expression::NestedLeaf(name, indices), shape.scalar()))
+}
+
+const NESTED_CANDIDATE: bool = cfg!(feature = "candidate-nested-collections");
 const FIXED_CANDIDATE: bool = cfg!(feature = "candidate-fixed-collections");
 
 fn fixed_number<'a>(word: &'a str, names: &Names<'_>) -> Result<Term<'a>, String> {
@@ -497,6 +648,16 @@ fn parse_part<'a>(
     let Some(&token) = parts.get(*pos) else {
         return Err("Expected a value after the sign.".into());
     };
+    if NESTED_CANDIDATE {
+        match &parts[*pos..] {
+            ["leaf", "at", ..] => return nested_read(parts, pos, names),
+            ["length", "of", name, ..] if matches!(names.get(name), Some(Kind::Nested(_))) => {
+                *pos += 3;
+                return Ok((Expression::NestedLength(name), Kind::Number));
+            }
+            _ => {}
+        }
+    }
     if FIXED_CANDIDATE {
         match &parts[*pos..] {
             ["cell", row, ",", col, "of", name, ..] => {
@@ -2820,6 +2981,17 @@ impl<'a> Parser<'a> {
                     }
                     Action::FixedReplace(name, pos, value)
                 }
+                [
+                    "set",
+                    name,
+                    "to",
+                    "nested",
+                    ty,
+                    "depth",
+                    d,
+                    "from",
+                    items @ ..,
+                ] if NESTED_CANDIDATE => nested_creation(name, ty, d, items, names)?,
                 ["set", name, "to", "record"] if !names.contains_key("record") => {
                     let entries = self.record_body(names, line)?;
                     let fields = entries
@@ -3010,7 +3182,7 @@ impl<'a> Parser<'a> {
                         Kind::Text => ElementKind::Text,
                         Kind::Number => ElementKind::Decimal,
                         Kind::Boolean => ElementKind::Boolean,
-                        Kind::Fixed(_) | Kind::List(_) | Kind::Record => {
+                        Kind::Nested(_) | Kind::Fixed(_) | Kind::List(_) | Kind::Record => {
                             return Err("Only scalar lists can be mapped yet.".into());
                         }
                     };
@@ -3056,7 +3228,7 @@ impl<'a> Parser<'a> {
                         Kind::Text => ElementKind::Text,
                         Kind::Number => ElementKind::Decimal,
                         Kind::Boolean => ElementKind::Boolean,
-                        Kind::Fixed(_) | Kind::List(_) | Kind::Record => {
+                        Kind::Nested(_) | Kind::Fixed(_) | Kind::List(_) | Kind::Record => {
                             return Err("Only scalar lists can be filtered yet.".into());
                         }
                     };

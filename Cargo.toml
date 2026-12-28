@@ -10,3 +10,4 @@ license = "GPL-3.0-or-later"
 [features]
 # Proposed fixed-shape source syntax; disabled in all default builds.
 candidate-fixed-collections = []
+candidate-nested-collections = []

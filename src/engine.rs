@@ -1,4 +1,5 @@
 mod fixed;
+mod nested;
 mod parser;
 use fixed::{Fixed, FixedKind, FixedPosition};
 
@@ -19,6 +20,7 @@ enum Kind {
     Boolean,
     List(ElementKind),
     Fixed(FixedKind),
+    Nested(nested::Shape),
     Record,
 }
 
@@ -31,6 +33,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
         Kind::List(ElementKind::Number | ElementKind::Decimal) => "list of numbers",
         Kind::List(ElementKind::Boolean) => "list of booleans",
         Kind::Fixed(kind) => kind.description(),
+        Kind::Nested(_) => "nested collection",
         Kind::Record => "record",
     }
 }
@@ -43,6 +46,7 @@ enum Value {
     List(Rc<RefCell<List<ListElement>>>),
     Record(Rc<RefCell<Record>>),
     Fixed(Rc<RefCell<Fixed>>),
+    Nested(Rc<nested::Nested>),
 }
 
 impl Value {
@@ -57,6 +61,7 @@ impl Value {
                     .expect("language lists retain their type when empty"),
             ),
             Self::Fixed(v) => Kind::Fixed(v.borrow().kind),
+            Self::Nested(v) => Kind::Nested(v.shape),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -70,6 +75,7 @@ impl Value {
                 .borrow()
                 .display_within(limit)
                 .map_err(|error| error.to_string()),
+            Self::Nested(_) => Err("Read a scalar leaf from the nested collection.".into()),
             Self::Fixed(_) => Err("Select an array item or a matrix cell to show.".into()),
             Self::Record(record) => record
                 .borrow()
@@ -123,6 +129,9 @@ enum Expression<'a> {
     List(Vec<Term<'a>>, ElementKind),
     ListEmpty(ElementKind),
     FixedFill(Box<fixed::Fill<'a>>),
+    NestedMake(Box<nested::Spec<'a>>),
+    NestedLength(&'a str),
+    NestedLeaf(&'a str, Vec<Term<'a>>),
     FixedGet(&'a str, Box<FixedPosition<'a>>),
     FixedExtent(&'a str, bool),
     ListLength(&'a str),
@@ -526,6 +535,25 @@ impl Expression<'_> {
                     total = checked_math(*sign, total, right).map_err(Fault::skippable)?;
                 }
                 Ok(Value::Number(total))
+            }
+            Self::NestedMake(spec) => Ok(Value::Nested(Rc::new(nested::Nested::create(
+                spec,
+                values,
+                list_budget,
+            )?))),
+            Self::NestedLength(name) => {
+                let Some(Value::Nested(v)) = values.get(name) else {
+                    return Err("Expected a nested collection.".to_owned().into());
+                };
+                let n = i64::try_from(v.len())
+                    .map_err(|_| "Collection is too large to count.".to_owned())?;
+                Ok(Value::Number(Decimal::from(n)))
+            }
+            Self::NestedLeaf(name, path) => {
+                let Some(Value::Nested(v)) = values.get(name) else {
+                    return Err("Expected a nested collection.".to_owned().into());
+                };
+                v.leaf(path, values, list_budget)
             }
             Self::FixedFill(spec) => {
                 let fixed::Fill {
@@ -1355,6 +1383,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Text(text) => Ok(ListElement::text_rc(text)),
         Value::Number(number) => Ok(ListElement::decimal(number)),
         Value::Boolean(value) => Ok(ListElement::boolean(value)),
+        Value::Nested(_) => Err("An ordinary list cannot hold nested collections.".into()),
         Value::Fixed(_) => Err("A list cannot hold a fixed collection.".into()),
         Value::List(_) => Err("Lists cannot contain other lists.".into()),
         Value::Record(_) => Err("Lists cannot contain records yet.".into()),
@@ -1375,7 +1404,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::Text(text) => Ok(RecordValue::text_rc(text)),
         Value::Number(number) => Ok(RecordValue::decimal(number)),
         Value::Boolean(value) => Ok(RecordValue::boolean(value)),
-        Value::Fixed(_) | Value::List(_) | Value::Record(_) => Err(
+        Value::Nested(_) | Value::Fixed(_) | Value::List(_) | Value::Record(_) => Err(
             "Record fields can hold text, numbers or yes/no values, not another collection.".into(),
         ),
     }

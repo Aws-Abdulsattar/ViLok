@@ -1,14 +1,8 @@
 # Typed nested collection value model
 
-**Status: isolated Rust proposal for issue #201.** This model is not connected
-to the source parser, checker, interpreter, guide, or specification. It does
-not enable nested lists in ViLok programs, and it does not change the approved
-flat-list rule.
+**Status: reference value model for #201; source preview only in opt-in builds.** The [source preview](nested-values-preview.md) integrates the immutable model with the checker, interpreter and shared run budget, without changing default list syntax.
 
-The prototype lives in `src/nested_collection_prototype.rs`, with its
-standalone `cargo test` harness at `tests/nested_collection_prototype.rs`.
-It uses the existing exact-decimal type and adds no dependency, host
-capability, unsafe Rust, or language syntax.
+The model lives in `src/nested_collection_prototype.rs`, with its standalone harness at `tests/nested_collection_prototype.rs`. It uses the existing exact-decimal type and adds no dependency, host capability or unsafe Rust.
 
 ## Proposed value and type shape
 
@@ -72,7 +66,7 @@ No partially validated collection is returned.
 
 This prototype bounds the accepted value model and its own validation work;
 it does not claim to bound memory used by a caller while preparing scalar
-values and input `Vec`s. A production integration would need to construct
+values and input `Vec`s. The opt-in interpreter integration must construct
 items through the shared run budget as they are evaluated, rather than first
 building unaccounted values and an input vector.
 
@@ -105,4 +99,4 @@ The harness covers typed empty values, recursive construction, order and
 duplicates, structural equality, exact-number equality, type-path diagnostics,
 empty-type depth accounting, host and hard limits, aggregate accounting, and
 read-only access. Passing these tests validates only the isolated Rust model;
-it is not evidence that nested collections are supported in the language.
+default builds still reject nested source constructions. See the preview for its separate CLI and budget tests.
