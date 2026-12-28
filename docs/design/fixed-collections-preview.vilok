@@ -1,0 +1,14 @@
+set scores to array of 5 numbers filled with 0
+replace item 3 of scores with 42
+show item 3 of scores
+show length of scores
+set palette to array of 2 text filled with "blue"
+replace item 2 of palette with "rose"
+show item 1 of palette
+show item 2 of palette
+set grid to matrix of 2 rows and 3 columns filled with 0
+set cell 2, 3 of grid to item 3 of scores + 0.25
+show rows of grid
+show columns of grid
+show cell 2, 3 of grid
+show cell 1, 3 of grid

@@ -122,7 +122,7 @@ fn text_is_owned_and_failed_copy_does_not_change_the_old_value() {
 }
 
 #[test]
-fn approved_list_still_grows_and_shrinks_but_array_syntax_is_not_enabled() {
+fn approved_list_still_grows_and_shrinks_and_arrays_require_the_preview() {
     let source = "set scores to list of 0, 0\nadd 42 to scores\nremove item 1 from scores\nshow item 2 of scores\nshow length of scores";
     let mut output = Vec::new();
     vilok::engine::check(source)
@@ -130,5 +130,8 @@ fn approved_list_still_grows_and_shrinks_but_array_syntax_is_not_enabled() {
         .run(&mut std::io::empty(), &mut output)
         .unwrap();
     assert_eq!(output, b"42\n2\n");
-    assert!(vilok::engine::check("set scores to array of 5 numbers filled with 0").is_err());
+    assert_eq!(
+        vilok::engine::check("set scores to array of 5 numbers filled with 0").is_ok(),
+        cfg!(feature = "candidate-fixed-collections")
+    );
 }

@@ -29,6 +29,7 @@ Compatibility: `count from ... to ... as place` remains accepted by the approved
 
 | Area | Syntax or behavior |
 | --- | --- |
+| Fixed-shape collections | Opt-in fixed arrays and rectangular numeric matrices; default build rejects the preview ([details](design/fixed-collections-preview.md)) |
 | Additional yes/no behavior | General bare checks and boolean container values beyond the approved condition/filter slice |
 | Additional explicit types | Boolean and collection annotation decisions outside approved examples |
 | Numeric helpers | remainder, absolute value, smaller/larger, numeric and text conversion |
