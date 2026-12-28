@@ -156,9 +156,7 @@ pub fn format_bounded(
             )));
         }
         if formatted_values.contains_key(name) {
-            return Err(FormatError::new(format!(
-                "Duplicate binding name '{name}'"
-            )));
+            return Err(FormatError::new(format!("Duplicate binding name '{name}'")));
         }
         let rendered = match value {
             FormatValue::Text(s) => s.clone(),
