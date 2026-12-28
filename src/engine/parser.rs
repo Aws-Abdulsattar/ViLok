@@ -350,6 +350,12 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
             "This name might have no value here. Set it first on every path, or write the text in double quotes.".into()
         }
     })?;
+    if matches!(kind, Kind::Dictionary(_)) {
+        return Err(
+            "Read a key before using a dictionary as a value; dictionaries cannot be copied."
+                .into(),
+        );
+    }
     if matches!(kind, Kind::Queue(_)) {
         return Err("Dequeue a scalar; a queue cannot be copied or passed as a value.".into());
     }
@@ -370,6 +376,7 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         Some(Kind::Text | Kind::Number | Kind::BigDecimal | Kind::Boolean) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
         )),
+        Some(Kind::Dictionary(_)) => Err("A dictionary is not an ordinary list.".into()),
         Some(Kind::Queue(_)) => Err("A queue is not an ordinary list.".into()),
         Some(Kind::Nested(_)) => {
             Err("This is an immutable nested collection, not an ordinary list.".into())
@@ -392,6 +399,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         Kind::Number => Some(ElementKind::Decimal),
         Kind::Boolean => Some(ElementKind::Boolean),
         Kind::Queue(_)
+        | Kind::Dictionary(_)
         | Kind::Nested(_)
         | Kind::Fixed(_)
         | Kind::List(_)
@@ -431,6 +439,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Fixed(kind) => kind.description(),
         Kind::Nested(_) => "nested collection",
         Kind::Queue(shape) => shape.description(),
+        Kind::Dictionary(_) => "a dictionary",
         Kind::Record => "records",
     }
 }
@@ -445,6 +454,7 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::Fixed(kind) => kind.description(),
         Kind::Nested(_) => "nested collection",
         Kind::Queue(shape) => shape.description(),
+        Kind::Dictionary(_) => "a dictionary",
         Kind::Record => "a record",
     }
 }
@@ -3325,6 +3335,80 @@ impl<'a> Parser<'a> {
     }
 
     #[inline(never)]
+    fn parse_dictionary_action(
+        &mut self,
+        _line: usize,
+        tokens: &[&'a str],
+        names: &mut Names<'a>,
+        _depth: usize,
+    ) -> Result<Action<'a>, String> {
+        let kind_of = |name: &str, names: &Names<'_>| match names.get(name) {
+            Some(Kind::Dictionary(kind)) => Ok(*kind),
+            _ => Err("Expected a typed dictionary.".to_string()),
+        };
+        let key_term = |key: &'a str, names: &Names<'a>| {
+            let (key, kind) = term(key, names)?;
+            if kind != Kind::Text {
+                return Err("A dictionary key must be text.".to_string());
+            }
+            Ok(key)
+        };
+        match tokens {
+            ["set", name, "to", "an", "empty", "dictionary", "of", kind] => {
+                let kind = match *kind {
+                    "text" => ElementKind::Text,
+                    "number" => ElementKind::Decimal,
+                    "boolean" => ElementKind::Boolean,
+                    _ => return Err("Choose text, number or boolean for a dictionary.".into()),
+                };
+                if names.contains_key(name) {
+                    return Err("Choose a fresh name for this dictionary.".into());
+                }
+                define(names, name, Kind::Dictionary(kind))?;
+                Ok(Action::DictionaryCreate(name, kind))
+            }
+            ["set", "key", key, "of", name, "to", parts @ ..] => {
+                let kind = kind_of(name, names)?;
+                let key = key_term(key, names)?;
+                let (expression, actual) = expression(parts, names)?;
+                if actual != source_kind_for_element(kind) {
+                    return Err(
+                        "The value must match the dictionary's declared scalar kind.".into(),
+                    );
+                }
+                Ok(Action::DictionarySet(name, key, Box::new(expression)))
+            }
+            ["set", target, "to", "value", "of", "key", key, "in", name] => {
+                let kind = kind_of(name, names)?;
+                let key = key_term(key, names)?;
+                self.reject_constant(names, target)?;
+                self.reject_iteration_replacement(target)?;
+                define(names, target, source_kind_for_element(kind))?;
+                Ok(Action::DictionaryGet(target, name, key))
+            }
+            ["remove", "key", key, "from", name] => {
+                kind_of(name, names)?;
+                Ok(Action::DictionaryRemove(name, key_term(key, names)?))
+            }
+            ["set", target, "to", "keys", "of", name] => {
+                kind_of(name, names)?;
+                self.reject_constant(names, target)?;
+                self.reject_iteration_replacement(target)?;
+                define(names, target, Kind::List(ElementKind::Text))?;
+                Ok(Action::DictionaryKeys(target, name))
+            }
+            ["set", target, "to", "number", "of", "keys", "in", name] => {
+                kind_of(name, names)?;
+                self.reject_constant(names, target)?;
+                self.reject_iteration_replacement(target)?;
+                define(names, target, Kind::Number)?;
+                Ok(Action::DictionaryCount(target, name))
+            }
+            _ => Err("Use set key, remove key or set a scalar to value of key.".into()),
+        }
+    }
+
+    #[inline(never)]
     fn parse_queue_action(
         &mut self,
         _line: usize,
@@ -3799,6 +3883,7 @@ impl<'a> Parser<'a> {
                     Kind::Number => ElementKind::Decimal,
                     Kind::Boolean => ElementKind::Boolean,
                     Kind::Queue(_)
+                    | Kind::Dictionary(_)
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -3850,6 +3935,7 @@ impl<'a> Parser<'a> {
                     Kind::Number => ElementKind::Decimal,
                     Kind::Boolean => ElementKind::Boolean,
                     Kind::Queue(_)
+                    | Kind::Dictionary(_)
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -4222,6 +4308,15 @@ impl<'a> Parser<'a> {
                 }
                 ["repeat", ..] => Self::parse_repeat_action,
                 ["for", ..] => Self::parse_for_action,
+                ["set", _, "to", "an", "empty", "dictionary", "of", ..]
+                | ["set", "key", _, "of", _, "to", ..]
+                | ["set", _, "to", "value", "of", "key", ..]
+                | ["remove", "key", ..]
+                | ["set", _, "to", "number", "of", "keys", "in", _]
+                    if cfg!(feature = "candidate-dictionaries") =>
+                {
+                    Self::parse_dictionary_action
+                }
                 ["set", _, "to", "an", "empty", "queue", "of", ..]
                 | ["set", _, "to", "an", "empty", "priority", "queue", "of", ..]
                 | ["set", _, "to", "dequeue", "from", ..]
@@ -4229,6 +4324,12 @@ impl<'a> Parser<'a> {
                     if cfg!(feature = "candidate-queues") =>
                 {
                     Self::parse_queue_action
+                }
+                ["set", _, "to", "keys", "of", name]
+                    if cfg!(feature = "candidate-dictionaries")
+                        && matches!(names.get(name), Some(Kind::Dictionary(_))) =>
+                {
+                    Self::parse_dictionary_action
                 }
                 _ => Self::parse_simple_action,
             };

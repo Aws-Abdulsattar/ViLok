@@ -192,5 +192,25 @@
       "Nested leaves must be numbers",
       "No steps ran"
     ]
+  },
+  {
+    "name": "approved_dictionary_exact_order_and_update",
+    "mode": "run",
+    "source": "set prices to an empty dictionary of number\nset key \"Coffee\" of prices to 250\nset key \"Tea\" of prices to 120\nset key \"Coffee\" of prices to 275\nset coffee to value of key \"Coffee\" in prices\nshow coffee\nset names to keys of prices\nfor each menu_item in names\n    show menu_item\nend for\nremove key \"Tea\" from prices\nset count to number of keys in prices\nshow count\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "275\nCoffee\nTea\n1"
+    ]
+  },
+  {
+    "name": "approved_dictionary_missing_key_recovers",
+    "mode": "run",
+    "source": "set flags to an empty dictionary of boolean\nset key \"ready\" of flags to yes\ntry\nset absent to value of key \"missing\" in flags\notherwise\nshow \"missing\"\nend try\nset value_ready to value of key \"ready\" in flags\nshow value_ready",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "missing\nyes"
+    ]
   }
 ]

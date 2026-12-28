@@ -256,6 +256,20 @@ allocation; host budget failures cannot be caught by `try`. `text from` also
 accepts a yes/no value and produces `yes` or `no`.
 These forms and their exact wording still need maintainer approval.
 
+## Shared Unicode text model
+
+Text positions in the approved character operations and the candidate search
+operations count Unicode scalar values, matching Rust `char` boundaries. The
+candidate `*` and `?` matcher uses the same unit: `?` matches one scalar, not
+one displayed grapheme cluster. Text comparisons and searches are exact and
+case-sensitive; composed and decomposed spellings are not normalized. The
+wildcard escape and work limits are documented separately in
+[`pattern-match.md`](../pattern-match.md).
+
+Line splitting/joining and text differences are separate in-memory proposals
+tracked by issues #193 and #199. They do not change the indexing or matching
+rules above, and this document does not settle their line-ending behavior.
+
 ## Acceptance criteria for the second slice
 
 1. Each approved form runs in the terminal and the playground from the shared

@@ -4,6 +4,7 @@
 mod pattern_match_prototype;
 
 use pattern_match_prototype::{MatchErrorKind, MatchLimits, matches_pattern};
+use vilok::engine::check;
 
 fn default_limits() -> MatchLimits {
     MatchLimits {
@@ -30,6 +31,45 @@ fn unicode_scalar_matching() {
     assert!(matches_pattern("café", "caf?", l).unwrap());
     assert!(!matches_pattern("café", "caf??", l).unwrap());
     assert!(matches_pattern("🚀✨", "?*", l).unwrap());
+}
+
+#[test]
+fn wildcard_and_source_text_operations_share_exact_scalar_boundaries() {
+    let limits = default_limits();
+    let samples = ["café", "e\u{301}", "বাংলা", "🚀✨"];
+    for sample in samples {
+        let source = format!("show length of \"{sample}\"");
+        let program = check(&source).unwrap();
+        let mut output = Vec::new();
+        program.run(&mut &b""[..], &mut output).unwrap();
+        let length: usize = String::from_utf8(output).unwrap().trim().parse().unwrap();
+        assert_eq!(length, sample.chars().count());
+
+        let exact_pattern = "?".repeat(length);
+        assert!(matches_pattern(sample, &exact_pattern, limits).unwrap());
+        assert!(
+            !matches_pattern(sample, &format!("{exact_pattern}?"), limits).unwrap(),
+            "one extra wildcard must not match {sample:?}"
+        );
+    }
+
+    let exact_source = "set composed to \"é\"\n\
+set decomposed to \"é\"\n\
+show length of composed\n\
+show length of decomposed\n\
+show position of \"é\" in decomposed\n\
+if composed is decomposed\n\
+show \"same\"\n\
+otherwise\n\
+show \"different\"\n\
+end if";
+    let program = check(exact_source).unwrap();
+    let mut output = Vec::new();
+    program.run(&mut &b""[..], &mut output).unwrap();
+    assert_eq!(String::from_utf8(output).unwrap(), "1\n2\n0\ndifferent\n");
+    assert!(matches_pattern("é", "?", limits).unwrap());
+    assert!(!matches_pattern("e\u{301}", "?", limits).unwrap());
+    assert!(matches_pattern("e\u{301}", "??", limits).unwrap());
 }
 
 #[test]
