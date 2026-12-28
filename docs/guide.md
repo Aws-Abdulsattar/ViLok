@@ -57,6 +57,20 @@ For a known size, use `set cells to array of 3 numbers filled with 0` or `set gr
 
 For higher precision, use `set amount to big decimal "1.000000000000000000001"` and `divide amount by divisor to 40 decimal places` with two BigDecimals. Ordinary Number stays unchanged; convert explicitly through text. See [BigDecimal](design/big-decimal.md).
 
+## Look up a value by a key
+
+```vilok
+set prices to an empty dictionary of number
+set key "Coffee" of prices to 250
+set coffee to value of key "Coffee" in prices
+show coffee
+set names to keys of prices
+set count to number of keys in prices
+remove key "Coffee" from prices
+```
+
+A dictionary holds text keys and one declared scalar kind: number, text or boolean. Setting a key again replaces its value; missing reads and removals produce a data error. Keys compare exactly and keep insertion order. The list of keys is independent of the original dictionary. See [dictionary design](design/bounded-dictionaries.md).
+
 ## Build a reusable report
 
 ```text

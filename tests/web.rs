@@ -438,7 +438,7 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     assert!(built.total_bytes > 0);
     let checked = verify::verify_site(&dist).unwrap();
     assert_eq!(checked.required_artifacts, 28);
-    // The three approved gallery programs each add one searchable entry and
+    // The approved feature-selected gallery programs each add one searchable entry and
     // one Try in Playground link, including independently enabled builds.
     let promoted_examples = [
         (
@@ -450,6 +450,7 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
             cfg!(feature = "candidate-nested-collections"),
         ),
         ("big-decimal", cfg!(feature = "candidate-big-decimal")),
+        ("dictionary", cfg!(feature = "candidate-dictionaries")),
     ];
     let added = promoted_examples
         .iter()

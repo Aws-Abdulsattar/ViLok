@@ -111,6 +111,17 @@ show groceries"#,
         default_input: "",
         code: include_str!("../../docs/design/nested-values-preview.vilok"),
     },
+    #[cfg(feature = "candidate-dictionaries")]
+    Example {
+        id: "dictionary",
+        category: "Practical examples",
+        title: "Menu price dictionary",
+        difficulty: "Intermediate",
+        description: "Look up a typed value by a text key, update it and take an ordered snapshot of menu names.",
+        expected: "Prints 275, Coffee, Tea and 1 on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/dictionary-preview.vilok"),
+    },
     #[cfg(feature = "candidate-big-decimal")]
     Example {
         id: "big-decimal",
@@ -467,7 +478,8 @@ Rules:
 - Approved scalar lists use list of, one-based item N of, add, remove item, replace item; for each ... end for; typed tasks use task ... using ... as number/text, give back, end task, with private frames.
 - In ordinary builds: set cells to array of 2 numbers filled with 0; replace item 1 of cells with 3. set grid to matrix of 2 rows and 3 columns filled with 0; set cell 2, 3 of grid to 4. show cell 2, 3 of grid.
 - In ordinary builds: set data to nested numbers depth 2 from ((1, 2.5), (), (7)); show leaf at 1, 2 of data. Nested values are immutable; whole collections cannot be copied or passed.
-- In ordinary builds: set amount to big decimal "1.000000000000000000001"; use +, -, * only with matching BigDecimals; set quotient to divide amount by divisor to 40 decimal places. Convert explicitly via text, never silently mix Number and BigDecimal. Explicit legacy opt-out builds must omit these three forms.
+- In ordinary builds: set amount to big decimal "1.000000000000000000001"; use +, -, * only with matching BigDecimals; set quotient to divide amount by divisor to 40 decimal places. Convert explicitly via text, never silently mix Number and BigDecimal. Explicit legacy opt-out builds must omit these forms.
+- In ordinary builds: set prices to an empty dictionary of number; set key "Coffee" of prices to 250; set price to value of key "Coffee" in prices; set names to keys of prices; set count to number of keys in prices; remove key "Coffee" from prices. Use one scalar kind and exact text keys; never copy the whole dictionary.
 - No file, network, shell or secret access; no recursion or unapproved features. If a task requires them, explain the limitation.
 
 Task: [Describe your program here]"#;

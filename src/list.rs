@@ -615,6 +615,14 @@ pub(crate) struct StorageClaim {
     elements: usize,
     text_bytes: usize,
 }
+impl StorageClaim {
+    /// Atomically adjust retained text bytes for an in-place replacement.
+    pub(crate) fn replace_text_bytes(&mut self, new: usize) -> Result<(), ListError> {
+        self.budget.replace_text_bytes(self.text_bytes, new)?;
+        self.text_bytes = new;
+        Ok(())
+    }
+}
 impl Drop for StorageClaim {
     fn drop(&mut self) {
         self.budget.give_back(self.elements, self.text_bytes);

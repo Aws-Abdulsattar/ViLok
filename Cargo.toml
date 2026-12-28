@@ -8,11 +8,13 @@ license = "GPL-3.0-or-later"
 [dependencies]
 
 [features]
-# Approved Dec 29: normal builds enable all three. Existing feature names are
+# Approved Dec 29: normal builds enable these four. Existing feature names are
 # retained for downstream compatibility; --no-default-features opts out.
-default = ["candidate-big-decimal", "candidate-fixed-collections", "candidate-nested-collections"]
+default = ["candidate-big-decimal", "candidate-fixed-collections", "candidate-nested-collections", "candidate-dictionaries"]
 candidate-big-decimal = []
 candidate-fixed-collections = []
 candidate-nested-collections = []
 # Proposed FIFO and priority queues; disabled in default builds.
 candidate-queues = []
+# Approved typed dictionaries; feature retained for explicit legacy opt-out.
+candidate-dictionaries = []
