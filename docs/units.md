@@ -13,14 +13,14 @@ Ordinary dimensionless numbers remain unchanged and cannot be silently coerced i
 
 ## Reviewed Unit Set (Exact Decimal Factors)
 
-- **Length:** `millimetres` (`0.001 m`), `centimetres` (`0.01 m`), `metres` (`1 m`), `kilometres` (`1000 m`).
-- **Area:** `square centimetres` (`0.0001 m² ), `square metres` (`1 m²`), `square kilometres` (`1000000 m²`).
+- **Length:** `millimetres` (`0.001 m²), `centimetres` (`0.01 m²), `metres` (`1 m²), `kilometres` (`1000 m`).
+- **Area:** `square centimetres` (`0.0001 m²), `square metres` (`1 m²), `square kilometres` (`1000000 m²).
 - **Mass:** `grams` (`0.001 kg`), `kilograms` (`1 kg`), `tonnes` (`1000 kg`).
 
 ## Arithmetic & Error Semantics
 
-1. **Addition / Subtraction:** Allowed only between values of the same dimension (converted to a common base unit using exact decimal math). Cross-dimension addition (e.g. length + mass) fails cleanly.
-2. **Scaling & Area:** Multiplying or dividing by a dimensionless exact scalar preserves the dimension. Multiplying two length values yields area. Other unsupported combinations fail.
+1. **Addition (Prototype) / Subtraction (Future Work):** Addition is allowed only between values of the same dimension using exact checked decimal alignment. Cross-dimension addition (e.g. length + mass) fails cleanly. Subtraction is planned as future work and is not yet implemented in this prototype.
+2. **Area (Prototype) / Scalar Scaling (Future Work):** Multiplying two length values yields area (`square metres`). Multiplying or dividing by a dimensionless exact scalar is planned as future work and is not yet implemented in this prototype.
 3. **Exact Conversion & No Silent Rounding:** All conversions use exact decimal scaling with bounded precision. Results requiring silent rounding or exceeding magnitude/precision bounds fail atomically.
 4. **Unknown Units:** Unknown or cross-dimension units are rejected with readable English diagnostics.
 

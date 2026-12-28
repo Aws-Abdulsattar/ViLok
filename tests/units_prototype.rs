@@ -46,3 +46,12 @@ fn rejects_silent_rounding_and_overflow() {
     let high = Quantity::new(Decimal::new(i128::MAX, 0).unwrap(), Unit::Kilometre);
     assert!(high.convert_to(Unit::Millimetre).is_err());
 }
+
+#[test]
+fn adds_mixed_scale_exact_decimals() {
+    let a = Quantity::new(Decimal::new(12, 1).unwrap(), Unit::Metre);
+    let b = Quantity::new(Decimal::new(123, 2).unwrap(), Unit::Metre);
+    let sum = a.add(b).unwrap();
+    assert_eq!(sum.unit, Unit::Metre);
+    assert_eq!(sum.value.format_canonical(), "2.43");
+}
