@@ -12,3 +12,4 @@ license = "GPL-3.0-or-later"
 candidate-big-decimal = []
 # Proposed fixed-shape source syntax; disabled in all default builds.
 candidate-fixed-collections = []
+candidate-nested-collections = []

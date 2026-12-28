@@ -522,24 +522,41 @@ impl RunBudget {
     ///
     /// Nothing changes when this returns an error.
     fn claim_element(&self, item_text_bytes: usize) -> Result<(), ListError> {
-        let mut counters = self.counters.borrow_mut();
-        if counters.live_elements >= self.limits.max_live_elements {
-            return Err(ListError::RunTooManyItems {
+        self.claim_many(1, item_text_bytes)
+    }
+
+    fn claim_many(&self, elements: usize, text_bytes: usize) -> Result<(), ListError> {
+        let mut c = self.counters.borrow_mut();
+        let live = c
+            .live_elements
+            .checked_add(elements)
+            .filter(|v| *v <= self.limits.max_live_elements)
+            .ok_or(ListError::RunTooManyItems {
                 limit: self.limits.max_live_elements,
-            });
-        }
-        let next_bytes = counters
+            })?;
+        let bytes = c
             .live_text_bytes
-            .checked_add(item_text_bytes)
-            .ok_or(ListError::OutOfMemory)?;
-        if next_bytes > self.limits.max_live_text_bytes {
-            return Err(ListError::RunTextTooLong {
+            .checked_add(text_bytes)
+            .filter(|v| *v <= self.limits.max_live_text_bytes)
+            .ok_or(ListError::RunTextTooLong {
                 limit: self.limits.max_live_text_bytes,
-            });
-        }
-        counters.live_elements += 1;
-        counters.live_text_bytes = next_bytes;
+            })?;
+        c.live_elements = live;
+        c.live_text_bytes = bytes;
         Ok(())
+    }
+
+    pub(crate) fn claim_storage(
+        &self,
+        elements: usize,
+        text_bytes: usize,
+    ) -> Result<StorageClaim, ListError> {
+        self.claim_many(elements, text_bytes)?;
+        Ok(StorageClaim {
+            budget: self.clone(),
+            elements,
+            text_bytes,
+        })
     }
 
     /// Gives back room for items a list no longer holds.
@@ -590,6 +607,19 @@ impl RunBudget {
     }
 }
 
+/// Live reservation held by an immutable value tree. Releases on failed or
+/// completed construction and normal last-reference drop.
+#[derive(Debug)]
+pub(crate) struct StorageClaim {
+    budget: RunBudget,
+    elements: usize,
+    text_bytes: usize,
+}
+impl Drop for StorageClaim {
+    fn drop(&mut self) {
+        self.budget.give_back(self.elements, self.text_bytes);
+    }
+}
 impl Default for RunBudget {
     fn default() -> Self {
         Self::new()

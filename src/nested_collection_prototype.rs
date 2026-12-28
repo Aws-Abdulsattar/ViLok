@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use vilok::decimal::Decimal;
+use crate::decimal::Decimal;
 
 const HARD_MAX_DEPTH: usize = 16;
 const HARD_MAX_ITEMS_PER_COLLECTION: usize = 10_000;
@@ -149,7 +149,30 @@ enum ValueData {
     Collection(CollectionValue),
 }
 
+/// Read-only scalar projection; no mutable aliases escape a validated tree.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum ScalarRef<'a> {
+    Text(&'a str),
+    Number(Decimal),
+    Boolean(bool),
+}
+
 impl Value {
+    pub fn scalar_ref(&self) -> Option<ScalarRef<'_>> {
+        match &self.0 {
+            ValueData::Text(t) => Some(ScalarRef::Text(t)),
+            ValueData::Number(n) => Some(ScalarRef::Number(*n)),
+            ValueData::Boolean(b) => Some(ScalarRef::Boolean(*b)),
+            ValueData::Collection(_) => None,
+        }
+    }
+    pub fn into_collection(self) -> Option<CollectionValue> {
+        match self.0 {
+            ValueData::Collection(c) => Some(c),
+            _ => None,
+        }
+    }
+
     pub fn text(text: impl Into<Box<str>>) -> Self {
         Self(ValueData::Text(text.into()))
     }

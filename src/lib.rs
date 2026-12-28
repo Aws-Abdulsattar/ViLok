@@ -6,6 +6,7 @@ pub mod engine;
 pub mod failure;
 pub mod list;
 pub mod matrix_prototype;
+pub mod nested_collection_prototype;
 pub mod permission;
 pub mod record;
 pub mod task;

@@ -586,6 +586,35 @@ fn accepts_one_million_steps_and_stops_before_the_next() {
 }
 
 #[test]
+fn deeply_nested_and_unmatched_blocks_fit_small_stack() {
+    std::thread::Builder::new()
+        .name("bounded-block-parser".into())
+        .stack_size(512 * 1024)
+        .spawn(|| {
+            rejects(&"repeat 1 times\n".repeat(33), "32 levels");
+            rejects(&"repeat 1 times\n".repeat(32), "end repeat");
+            rejects("if 1 is 1\nshow 2", "end if");
+            rejects("repeat 3 times\nend if", "end repeat");
+            rejects("if 1 is 1\notherwise\notherwise\nend if", "end if");
+            let repeats = format!(
+                "{}show 7\n{}",
+                "repeat 1 times\n".repeat(32),
+                "end repeat\n".repeat(32)
+            );
+            assert_eq!(run(&repeats, ""), "7\n");
+            let choices = format!(
+                "{}show 8\n{}",
+                "if 1 is 1\n".repeat(32),
+                "end if\n".repeat(32)
+            );
+            assert_eq!(run(&choices, ""), "8\n");
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn accepts_exactly_32_nested_blocks() {
     let mut source = "repeat 0 times\n".repeat(32);
     source.push_str(&"end repeat\n".repeat(32));
@@ -928,6 +957,26 @@ fn brackets_need_values_and_mixed_signs_ask_for_brackets() {
     rejects(&nested, "Too many brackets inside each other");
     let accepted = format!("show {}1{}", "(".repeat(32), ")".repeat(32));
     assert_eq!(run(&accepted, ""), "1\n");
+}
+
+// Use a deliberately smaller stack than the platform's usual test thread.
+// This catches accidental parser frame growth without raising any host limit.
+#[test]
+fn deepest_grouped_expressions_fit_small_stack_with_all_candidates() {
+    std::thread::Builder::new()
+        .name("bounded-group-parser".into())
+        .stack_size(512 * 1024)
+        .spawn(|| {
+            let plain = format!("show {}1{}", "(".repeat(32), ")".repeat(32));
+            assert_eq!(run(&plain, ""), "1\n");
+            let mixed = format!("show {}1{}", "1 + (".repeat(32), ")".repeat(32));
+            assert_eq!(run(&mixed, ""), "33\n");
+            let excess = format!("show {}1{}", "(".repeat(33), ")".repeat(33));
+            rejects(&excess, "Too many brackets inside each other");
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]
