@@ -44,13 +44,13 @@ fn duration_add_sub_and_host_selected_bounds() {
     let c = DayDuration::from_days(15, limits).unwrap();
 
     assert_eq!(a.add(b, limits).unwrap().days(), 30);
-    assert!(a.add(c, limits).is_ern());
+    assert!(a.add(c, limits).is_err());
 
     let neg = b.sub(a, limits).unwrap();
     assert_eq!(neg.days(), -10);
     assert!(
         neg.sub(DayDuration::from_days(25, limits).unwrap(), limits)
-            .is_ern()
+            .is_err()
     );
 
     assert!(DurationLimits::new(10, -10).is_err());
@@ -77,14 +77,14 @@ fn rejects_incompatible_units_and_checks_both_calendar_endpoints() {
 
     let one_day = DayDuration::from_days(1, limits).unwrap();
     let min_date = CalendarDate::parse_iso("0001-01-01").unwrap();
-    assert!(minus_duration(min_date, one_day).is_ern());
+    assert!(minus_duration(min_date, one_day).is_err());
     assert_eq!(
         plus_duration(min_date, one_day).unwrap().format_iso(),
         "0001-01-02"
     );
 
     let max_date = CalendarDate::parse_iso("9999-12-31").unwrap();
-    assert!(plus_duration(max_date, one_day).is_ern());
+    assert!(plus_duration(max_date, one_day).is_err());
     assert_eq!(
         minus_duration(max_date, one_day).unwrap().format_iso(),
         "9999-12-30"
