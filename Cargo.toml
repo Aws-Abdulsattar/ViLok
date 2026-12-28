@@ -14,3 +14,5 @@ default = ["candidate-big-decimal", "candidate-fixed-collections", "candidate-ne
 candidate-big-decimal = []
 candidate-fixed-collections = []
 candidate-nested-collections = []
+# Proposed FIFO and priority queues; disabled in default builds.
+candidate-queues = []

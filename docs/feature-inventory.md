@@ -32,6 +32,7 @@ Compatibility: `count from ... to ... as place` remains accepted by the approved
 
 | Area | Syntax or behavior |
 | --- | --- |
+| FIFO and priority queues | Opt-in source preview with typed scalar entries, stable priorities, and shared run accounting; default builds reject it ([details](design/bounded-queues.md)) |
 | Additional yes/no behavior | General bare checks and boolean container values beyond the approved condition/filter slice |
 | Additional explicit types | Boolean and collection annotation decisions outside approved examples |
 | Numeric helpers | remainder, absolute value, smaller/larger, numeric and text conversion |

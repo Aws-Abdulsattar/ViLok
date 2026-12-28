@@ -1,0 +1,22 @@
+set pending to an empty queue of text
+enqueue "first" into pending
+enqueue "second" into pending
+set first_job to dequeue from pending
+set second_job to dequeue from pending
+show first_job
+show second_job
+set jobs to an empty priority queue of text
+enqueue "draft" into jobs with priority 1
+enqueue "proof" into jobs with priority 3
+enqueue "cover" into jobs with priority 3.0
+set urgent to dequeue from jobs
+set later to dequeue from jobs
+set last_job to dequeue from jobs
+show urgent
+show later
+show last_job
+try
+    set missing to dequeue from jobs
+otherwise
+    show "empty"
+end try

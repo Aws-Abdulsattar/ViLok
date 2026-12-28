@@ -26,7 +26,9 @@ jobs:
         run: cargo test --locked --no-default-features --features candidate-big-decimal --test big_decimal_source
       - name: Verify standalone fixed-collection compatibility feature
         run: cargo test --locked --no-default-features --features candidate-fixed-collections --test fixed_collections_source
-      - name: Check all opt-in source features together
+      - name: Exercise independently opt-in queue source preview
+        run: cargo test --locked --no-default-features --features candidate-queues --test queue_source
+      - name: Check all source features together
         run: cargo test --locked --all-features
       - run: cargo clippy --locked --all-features --all-targets -- -D warnings
       - run: cargo fmt --manifest-path proofs/read-only-capability/Cargo.toml --check
