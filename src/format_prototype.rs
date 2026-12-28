@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExactDecimal {
     pub unscaled: i128,
     pub scale: u32,
@@ -143,7 +144,7 @@ fn parse_template(template: &str) -> Result<Vec<Segment<'_>>, FormatError> {
 
 pub fn format_bounded(
     template: &str,
-    bindings: &[(fstr, FormatValue)],
+    bindings: &[(&str, FormatValue)],
     max_bytes: usize,
 ) -> Result<String, FormatError> {
     let segments = parse_template(template)?;
@@ -162,7 +163,7 @@ pub fn format_bounded(
             FormatValue::Text(s) => s.clone(),
             FormatValue::Decimal(d) => d.format_canonical(),
             FormatValue::Flag(b) => {
-                if *b {
+                if b {
                     "yes".to_string()
                 } else {
                     "no".to_string()
