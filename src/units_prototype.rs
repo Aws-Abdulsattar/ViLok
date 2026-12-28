@@ -93,7 +93,7 @@ impl Decimal {
                 Self::MAX_SCALE
             )));
         }
-        Ok(Self { unscaled, scale }).map(Self::normalize)
+        Ok(Self::normalize(Self { unscaled, scale }))
     }
 
     fn normalize(mut self) -> Self {
