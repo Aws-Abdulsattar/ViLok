@@ -23,33 +23,27 @@ pub struct ChoiceType {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChooseBranch<'a> {
-    pub case_name: 'a str,
-    pub output: 'a str,
+    pub case_name: &'a str,
+    pub output: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChooseBlock<'a> {
-    pub target_type: 'a ChoiceType,
+    pub target_type: &'a ChoiceType,
     pub branches: Vec<ChooseBranch<'a>>,
     pub otherwise: Option<&'a str>,
 }
 
 impl<'a> ChooseBlock<'a> {
     pub fn check(&self) -> Result<(), ChooseError> {
-        let declared: BTreeSet<&str> = self
-            .target_type
-            .cases
-            .iter()
-            .map(String::as_str)
-            .collect();
+        let declared: BTreeSet<&str> = self.target_type.cases.iter().map(String::as_str).collect();
 
         let mut seen = BTreeSet::new();
         for br in &self.branches {
             if !declared.contains(br.case_name) {
                 return Err(ChooseError::new(format!(
                     "unknown case '{}' for choice type '{}'",
-                    br.case_name,
-                    self.target_type.name
+                    br.case_name, self.target_type.name
                 )));
             }
             if !seen.insert(br.case_name) {
@@ -60,10 +54,7 @@ impl<'a> ChooseBlock<'a> {
             }
         }
 
-        let missing: Vec<&str> = declared
-            .difference(&seen)
-            .copied()
-            .collect();
+        let missing: Vec<&str> = declared.difference(&seen).copied().collect();
 
         if self.otherwise.is_some() {
             if missing.is_empty() {
@@ -81,7 +72,7 @@ impl<'a> ChooseBlock<'a> {
         Ok(())
     }
 
-    pub fn evaluate(&self, target_case: &str) -> Result<'a str, ChooseError> {
+    pub fn evaluate(&self, target_case: &str) -> Result<&'a str, ChooseError> {
         self.check()?;
         for br in &self.branches {
             if br.case_name == target_case {
