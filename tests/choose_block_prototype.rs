@@ -11,8 +11,10 @@ use choose_block_prototype::{ChooseBlock, ChooseBranch};
 
 fn sample_registry() -> ChoiceRegistry {
     let mut reg = ChoiceRegistry::new();
-    reg.define("payment_status", vec!["paid", "unpaid", "refunded"]).unwrap();
-    reg.define("ticket_status", vec!["open", "paid", "closed"]).unwrap();
+    reg.define("payment_status", vec!["paid", "unpaid", "refunded"])
+        .unwrap();
+    reg.define("ticket_status", vec!["open", "paid", "closed"])
+        .unwrap();
     reg
 }
 
@@ -27,9 +29,18 @@ fn exhaustive_choose_evaluates_single_branch() {
     let block = ChooseBlock {
         target_type: ty,
         branches: vec![
-            ChooseBranch { case_name: "paid", output: "Received" },
-            ChooseBranch { case_name: "unpaid", output: "Due" },
-            ChooseBranch { case_name: "refunded", output: "Refunded" },
+            ChooseBranch {
+                case_name: "paid",
+                output: "Received",
+            },
+            ChooseBranch {
+                case_name: "unpaid",
+                output: "Due",
+            },
+            ChooseBranch {
+                case_name: "refunded",
+                output: "Refunded",
+            },
         ],
         otherwise: None,
     };
@@ -48,7 +59,10 @@ fn optional_otherwise_covers_remaining_cases() {
     let ty = find_def(&reg, "payment_status");
     let block = ChooseBlock {
         target_type: ty,
-        branches: vec![ChooseBranch { case_name: "paid", output: "Received" }],
+        branches: vec![ChooseBranch {
+            case_name: "paid",
+            output: "Received",
+        }],
         otherwise: Some("Not paid"),
     };
 
@@ -64,7 +78,10 @@ fn rejects_unknown_runtime_case_and_wrong_choice_type_even_with_otherwise() {
     let ty = find_def(&reg, "payment_status");
     let block = ChooseBlock {
         target_type: ty,
-        branches: vec![ChooseBranch { case_name: "paid", output: "Received" }],
+        branches: vec![ChooseBranch {
+            case_name: "paid",
+            output: "Received",
+        }],
         otherwise: Some("Fallback"),
     };
 
@@ -72,10 +89,22 @@ fn rejects_unknown_runtime_case_and_wrong_choice_type_even_with_otherwise() {
         choice_name: "payment_status".to_string(),
         label: "pending".to_string(),
     };
-    assert!(block.evaluate(&unknown_case).unwrap_err().message.contains("unknown runtime case"));
+    assert!(
+        block
+            .evaluate(&unknown_case)
+            .unwrap_err()
+            .message
+            .contains("unknown runtime case")
+    );
 
     let wrong_type = reg.resolve("ticket_status", "paid").unwrap();
-    assert!(block.evaluate(&wrong_type).unwrap_err().message.contains("choice type mismatch"));
+    assert!(
+        block
+            .evaluate(&wrong_type)
+            .unwrap_err()
+            .message
+            .contains("choice type mismatch")
+    );
 }
 
 #[test]
@@ -94,16 +123,31 @@ fn rejects_missing_duplicate_unknown_and_unreachable_otherwise() {
 
     let missing = ChooseBlock {
         target_type: ty,
-        branches: vec![ChooseBranch { case_name: "paid", output: "Received" }],
+        branches: vec![ChooseBranch {
+            case_name: "paid",
+            output: "Received",
+        }],
         otherwise: None,
     };
-    assert!(missing.check().unwrap_err().message.contains("missing cases"));
+    assert!(
+        missing
+            .check()
+            .unwrap_err()
+            .message
+            .contains("missing cases")
+    );
 
     let dup = ChooseBlock {
         target_type: ty,
         branches: vec![
-            ChooseBranch { case_name: "paid", output: "A" },
-            ChooseBranch { case_name: "paid", output: "B" },
+            ChooseBranch {
+                case_name: "paid",
+                output: "A",
+            },
+            ChooseBranch {
+                case_name: "paid",
+                output: "B",
+            },
         ],
         otherwise: Some("C"),
     };
@@ -111,19 +155,43 @@ fn rejects_missing_duplicate_unknown_and_unreachable_otherwise() {
 
     let unknown = ChooseBlock {
         target_type: ty,
-        branches: vec![ChooseBranch { case_name: "pending", output: "X" }],
+        branches: vec![ChooseBranch {
+            case_name: "pending",
+            output: "X",
+        }],
         otherwise: Some("Y"),
     };
-    assert!(unknown.check().unwrap_err().message.contains("unknown case"));
+    assert!(
+        unknown
+            .check()
+            .unwrap_err()
+            .message
+            .contains("unknown case")
+    );
 
     let unreachable = ChooseBlock {
         target_type: ty,
         branches: vec![
-            ChooseBranch { case_name: "paid", output: "R" },
-            ChooseBranch { case_name: "unpaid", output: "D" },
-            ChooseBranch { case_name: "refunded", output: "F" },
+            ChooseBranch {
+                case_name: "paid",
+                output: "R",
+            },
+            ChooseBranch {
+                case_name: "unpaid",
+                output: "D",
+            },
+            ChooseBranch {
+                case_name: "refunded",
+                output: "F",
+            },
         ],
         otherwise: Some("Extra"),
     };
-    assert!(unreachable.check().unwrap_err().message.contains*"unreachable otherwise"));
+    assert!(
+        unreachable
+            .check()
+            .unwrap_err()
+            .message
+            .contains("unreachable otherwise")
+    );
 }
