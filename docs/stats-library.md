@@ -4,9 +4,9 @@ The [example](../examples/response-times.vilok) uses the real interpreter. These
 
 | Expression | Result for `list of 8, 14, 3, 5` | Rule |
 | --- | --- | --- |
-| `median of times` | 6.5 | Middle item of an odd-length list; for even length, average the middle two, rounding once to the existing division precision (ties away from zero). |
-| `percentile 90 of times` | 14 | Nearest rank, counting from 1: ceiling of percentage times length divided by 100. Zero selects the minimum; 100 selects the maximum. A percentage may be a literal or a numeric name. |
-| `spread of times` | 11 | Exact maximum minus minimum. It is not a range or iterator. |
+| `median of timings` | 6.5 | Middle item of an odd-length list; for even length, average the middle two, rounding once to the existing division precision (ties away from zero). |
+| `percentile 90 of timings` | 14 | Nearest rank, counting from 1: ceiling of percentage times length divided by 100. Zero selects the minimum; 100 selects the maximum. A percentage may be a literal or a numeric name. |
+| `spread of timings` | 11 | Exact maximum minus minimum. It is not a range or iterator. |
 
 The checker rejects nonnumeric lists and nonnumeric percentile arguments before any line runs. At runtime an empty list, a fractional/out-of-range percentile or an unrepresentable numeric result is a data error that `try` can catch. The list run's exhausted iteration budget stops the script; `try` cannot swallow it.
 
