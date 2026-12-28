@@ -1,0 +1,7 @@
+note Numeric statistics: how far apart are the response times?
+set timings to list of 8, 14, 3, 5
+show "Median:" with median of timings
+show "90th percentile:" with percentile 90 of timings
+show "Spread:" with spread of timings
+show "Modes:" with modes of timings
+show "Original order:" with timings

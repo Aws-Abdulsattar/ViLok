@@ -1,6 +1,8 @@
 # Current state
 
-Last checked on 2026-12-26 against the 0.3 integration branch. Replace old facts when the project changes.
+Last checked on 2026-12-29 against the core integration review branch. Replace old facts when the project changes.
+
+For the eight settled grammar choices and remaining prototype integration order, see [the approved table](design/core-candidates.md). These choices are now recorded in [decisions](decisions.md#core-grammar), tested on this branch, and are not a new release. Historical branch notes below predate the decision.
 
 ## Shared work
 
@@ -20,48 +22,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 - The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. Exact decimals are connected to source syntax for literals, arithmetic, division, number input and `round`. The first bounded-list slice is now connected to the normal interpreter: comma-separated literals, length, one-based indexing, append, indexed removal and indexed replacement. The source path uses the existing shared list accounting; see the [bounded-lists RFC](design/bounded-lists.md). An isolated default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental structured-failure core (`src/failure.rs`) and its RFC still do not change the parser or runner. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
-- A candidate `for each name in list` source implementation is on the
-  `work/list-iteration-draft` branch. Its syntax, loop-name scope, and
-  no-mutation rule are proposals awaiting Sajid's decision; the current guide
-  and specification do not present them as supported syntax.
-
-- A candidate first-class yes/no implementation is on
-  `work/boolean-values-draft`. It uses the data-model proposal's `yes`/`no`
-  spelling and connects values to assignments, comparisons, checks, lists and
-  record fields. The spelling, bare-`if` behavior and container support remain
-  open; the guide and specification do not present it as supported syntax.
-
-- A candidate for explicit `text`, `number` and `boolean` annotations is on
-  `work/explicit-types-draft`. Inference remains the default; the annotation
-  wording and whether to extend it to collections need maintainer approval.
-  The guide and specification do not present it as supported syntax. See
-  [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7).
-
-- A candidate numeric-operations slice is on
-  `work/numeric-operations-draft`: remainder, absolute value, smaller/larger,
-  numeric/text conversion and full numeric expressions in comparisons. Its
-  wording and edge cases remain open; the guide and specification do not
-  present these operations as supported syntax. See
-  [Draft PR #8](https://github.com/guide1212-blip/ViLok/pull/8).
-
-- A candidate source-level task slice is on `work/task-source-draft`. Typed
-  scalar inputs, private frames, return expressions and assignment calls are
-  connected to the interpreter. Calls between tasks, no-result procedures,
-  collection inputs/results and recursion remain out of scope for this draft.
-  See [the proposal](design/program-structure.md#source-level-draft-slice-not-approved).
-  See also [Draft PR #10](https://github.com/guide1212-blip/ViLok/pull/10).
-
-- Full numeric expressions are accepted as `repeat` counts on
-  `work/repeat-expression-counts-draft`. They are evaluated once when the loop
-  starts and must result in a whole number. This is a proposal, not yet part of
-  the approved guide or specification. See
-  [Draft PR #9](https://github.com/guide1212-blip/ViLok/pull/9).
-
-- Check before relying on the draft-branch notes above: PRs #52 to #58 merged the
-  records, list iteration, yes/no, explicit type, numeric operation, repeat-count
-  and task drafts into main, so `cargo run -- run` accepts that syntax today.
-  Their syntax is still not recorded as approved in [decisions.md](decisions.md),
-  and the guide and specification do not describe it.
+- PRs #52–#58 integrated records, list iteration, typed bindings, boolean values, numeric helpers, repeat expressions and tasks into the shared interpreter. The approved subset is recorded in [the core decision](decisions.md#core-grammar). General boolean expressions and collection kinds, additional type declarations, and the other numeric helpers remain proposals.
+- The review branch adds the four approved numeric statistics and a combined core grammar script. The new commands are implemented in the checked shared interpreter, not merely Rust prototypes.
 - Text operations are approved for a first slice (2026-12-26): `length of` text,
   `contains`, `starts with`, `ends with`, `uppercase of` and `lowercase of`.
   A second slice adds `trimmed`, `replace every`, `split ... at`, `joined by`
@@ -72,10 +34,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   resource limits always stop the run. It is in the guide and the
   specification. See [decisions.md](decisions.md#handling-a-failure-with-try).
 
-- The bounded record foundation from PR #44 is still experimental. PR #52
-  connected fixed-schema records to the parser and runner with proposed
-  syntax, but the syntax is not approved language behavior. Its scope, limits,
-  and open syntax questions are in [bounded-records.md](design/bounded-records.md).
+- PR #52 integrated fixed-schema records; the construction, read and update slice is now approved. Remaining record features are described in [bounded-records.md](design/bounded-records.md).
 - A parser-free, dependency-free static semantic checker prototype is on
   `work/static-semantic-checker`. It checks an in-memory typed representation
   only; its scope, type, result and recursion rules remain proposals. See
@@ -83,20 +42,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 ## Waiting on Sajid
 
-- The candidate repeat-while, immutable constants, task composition and
-  no-result procedures in `docs/design/control-composition.md` are executable
-  but not approved. Recursion remains rejected, including cyclic task calls.
-
-- The candidate list-processing expressions and collection task inputs in
-  `docs/design/data-processing.md` are executable but not approved. Optional
-  values, record schemas and modules remain proposals only.
-
-- The candidate numeric-range, `break`/`continue` and collection-membership
-  syntax in `docs/design/control-and-membership.md` is executable but not
-  approved. No wording or scope choice has been recorded in `decisions.md`.
-- Candidate `otherwise if` chains and `repeat until` loops are implemented for
-  maintainer review and have native and WASM coverage through the shared
-  engine. Their syntax and scope remain unapproved.
+- Additional list-derived operations, collection task signatures, optional values, record schemas and modules remain proposals beyond the eight approved rows.
+- Membership and `otherwise if` are executable but remain unapproved. Conditional repetition, numeric ranges and nearest-loop control are approved.
 - Candidate type inspection (`type of value`) and static type checks (`is a
   number`, `is text`, `is a boolean/list/record`) are now implemented and
   tested, but remain proposals. Their decisions and limitations are in
@@ -106,13 +53,10 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.
 - Whether the file type check should be `if kind of photo is "picture"`.
-- Whether yes/no literals should be `yes`/`no` or `true`/`false`, whether a
-  bare boolean check such as `if ready` is accepted, and whether boolean
-  list/record values are in scope. The draft implementation is documented in
+- Whether general boolean literal and expression rules beyond the approved yes/no conditional and filter forms, bare checks such as `if ready`, or boolean list/record values become stable. The draft implementation is documented in
   [data-model.md](design/data-model.md#yes-no-values-and-expressions-open-proposal).
-- Whether optional scalar type annotations should use `set name as type to
-  value`, and whether the first version should annotate lists or records.
-- List iteration and empty-list construction remain undecided, as do language questions 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are built as 0.3. Questions 8, 9, 10's initial list slice and 12 are decided in [decisions.md](decisions.md).
+- Whether additional scalar type annotations beyond the approved forms, or collection and record annotations, should become stable.
+- Explicit empty-list construction remains undecided, as do language questions 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are built as 0.3. Questions 8, 9, 10's initial list slice and 12 are decided in [decisions.md](decisions.md).
 - Whether to bump the package version from 0.2.0 to 0.3 and publish a release.
 
 ## Work outside main
@@ -121,38 +65,37 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 ## Next
 
-- Review the draft `for each` syntax and its loop-variable scope and list-mutation rules in [bounded-lists.md](design/bounded-lists.md). The source syntax is not approved.
 - Review the yes/no syntax and semantics in [data-model.md](design/data-model.md#yes-no-values-and-expressions-open-proposal) before treating it as stable.
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
-- Add `for each` after its scope and mutation rules are approved. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
+- Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
 
 ## Current limits
 
-The number range, lowercase name rules, list caps, depth of 32 blocks and 32 brackets, and one million steps are current implementation limits. Candidate loop, task, record and list features exist behind proposal-only syntax; file commands and windows remain disabled.
+The number range, lowercase name rules, list caps, depth of 32 blocks and 32 brackets, and one million steps are current implementation limits. The eight approved core choices run through the shared interpreter; unrelated candidates remain provisional. File commands and windows remain disabled.
 
 ## Language feature status
 
 | Feature | Syntax | Normal interpreter | Native/WASM | PR |
 | --- | --- | --- | --- | --- |
 | Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [sazid63/ViLok#51](https://github.com/sazid63/ViLok/pull/51) |
-| Bounded records | Proposal: `set product to record`, `field of product`, `set field of product to value` | Experimental source integration in main; syntax not approved | Shared Rust engine; native and WASM builds pass | [sazid63/ViLok#52](https://github.com/sazid63/ViLok/pull/52) |
-| List iteration | Proposal: `for each name in list`, `end for` | Implemented on draft branch; syntax and mutation rules not approved | Shared Rust engine; native tests and WASM/browser builds pass | [Draft PR #4](https://github.com/guide1212-blip/ViLok/pull/4), stacked on record PR #3 |
+| Bounded records | Approved: `set product to record`, `field of product`, `set field of product to value` | Integrated fixed fields; spelling approved Dec 29 | Shared Rust engine; native and WASM builds pass | [sazid63/ViLok#52](https://github.com/sazid63/ViLok/pull/52) |
+| List iteration | Approved: `for each name in list`, `end for` | Implemented in shared interpreter; syntax and stable-input rules approved Dec 29 | Shared Rust engine; native tests and WASM/browser builds pass | [Draft PR #4](https://github.com/guide1212-blip/ViLok/pull/4), stacked on record PR #3 |
 | Yes/no values and expressions | Proposal: `yes`/`no`, `not`, `and`, `or` | Implemented on draft branch; literal spelling, bare checks and container scope remain open | Shared Rust engine; native/WASM validation passes | [Draft PR #6](https://github.com/guide1212-blip/ViLok/pull/6), stacked on PR #4 |
-| Explicit scalar types | Proposal: `set name as text/number/boolean to value` | Implemented on draft branch; optional annotation scope remains open | Shared Rust engine; native/WASM validation passes | [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7) |
+| Explicit scalar types | Approved: `set price as number to 2.50`, `keep label as text to "ok"` | Implemented; further annotations remain provisional | Shared Rust engine; native/WASM validation passes | [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7) |
 | Numeric operations | Proposal: `remainder of`, `absolute value of`, `smaller/larger of`, `number/text from` | Implemented on draft branch; wording and edge cases need review | Shared Rust decimal core; native/WASM validation passes | [Draft PR #8](https://github.com/guide1212-blip/ViLok/pull/8) |
 | Repeat-count expressions | Proposal: `repeat numeric_expression times` | Implemented on draft branch; extension needs review | Shared Rust engine; native/WASM validation passes | [Draft PR #9](https://github.com/guide1212-blip/ViLok/pull/9) |
-| Bounded tasks and returns | Proposal: typed scalar inputs, `give back`, and `set result to task using inputs` | Source-level draft implemented; semantics and scope need review | Shared Rust engine; native/WASM validation passes | [Draft PR #10](https://github.com/guide1212-blip/ViLok/pull/10) |
+| Bounded tasks and returns | Approved: typed scalar inputs, `give back`, and `set result to task using inputs` | Typed calls and private frames approved; future signatures not settled | Shared Rust engine; native/WASM validation passes | [Draft PR #10](https://github.com/guide1212-blip/ViLok/pull/10) |
 | Structured failures | `try`, `otherwise`, `end try` (approved) | Implemented | Shared Rust engine; native and WASM | [sazid63/ViLok#60](https://github.com/sazid63/ViLok/pull/60) |
 | Text operations, first slice | `length of` text, `contains`, `starts with`, `ends with`, `uppercase of`, `lowercase of` (approved) | Implemented | Shared Rust engine; native and WASM | Draft PR from `work/text-operations` |
 | Text operations, second slice | `trimmed`, `replace every ... with ... in`, `split ... at`, `joined by`, `letter N of`, `letters N through M of` (approved) | Implemented | Shared Rust engine; native and WASM | Draft PR from `work/text-operations-2`, stacked on the first slice |
 | `otherwise if` chains | `otherwise if <check>` between `if` and `otherwise` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
-| Repeat-until loops | `repeat until <check>` ... `end repeat` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| Repeat-until loops | `repeat until <check>` ... `end repeat` | Approved Dec 29 | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Inclusive numeric ranges | `is between 50 and 100`, `is not between 50 and 100` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Empty text checks | `is empty`, `is not empty` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
-| Count ranges | `count from 1 to 10 as place`, `count from 10 to 1 by 2 as place` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
-| Loop-control aliases | `stop repeating`, `skip this item` | Candidate aliases for `break` and `continue`; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| Count ranges | `count from 1 to 10 as place`, `count from 10 to 1 by 2 as place` | Retained for compatibility; `repeat each` is canonical | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| Loop-control aliases | `stop repeating`, `skip this item` | Accepted compatibility aliases; teach `break` and `continue` | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | List insertion and clearing | `insert 15 at position 2 of numbers`, `clear numbers`, `numbers contains 20` | Candidate list operations; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | First and last text letters | `first letter of message`, `last letter of message` | Candidate Unicode character access; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Text search | `position of text in message`, `count text in message` | Candidate; positions count Unicode scalar values; matches are non-overlapping; empty search text errors | Shared Rust engine; native and WASM | Autonomous roadmap branch |
@@ -161,7 +104,7 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | Numeric helpers | powers, square roots, percentage, round up/down | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Text repeat/removal/extraction | repeated text, remove, before and after | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Record structural equality | `first is second` for fixed records | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
-| List map/filter | `map list using task`, `filter list using boolean_task` (empty results retain element kind) | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
+| List map/filter | `map list using task`, `filter list using boolean_task` (empty results retain element kind) | Approved Dec 29 | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | List endpoints | `first item of list`, `last item of list` | Candidate in this work; empty-list reads report an error | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Record copy/fields/clear | `copy of record`, `fields of record`, `clear record` | Candidate in this work; not approved | Shared Rust engine; native and WASM | Autonomous roadmap branch |
 | Type inspection and checks | `type of value`, `is a number/text/boolean/list/record` | Candidate in this work; not approved; kinds are static | Shared Rust engine; native and WASM | Autonomous roadmap branch |

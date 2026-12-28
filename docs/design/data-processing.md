@@ -1,8 +1,6 @@
 # Candidate list data processing
 
-**Status: implemented for maintainer review, not approved language behavior.**
-The forms below run through the parser, checker and shared Rust/WASM engine,
-but they are not recorded as decisions.
+**Status:** Map, filter and inclusive sublists were approved on 2026-12-29 in [the core decision](../decisions.md#core-grammar). The other data-processing forms below remain proposals unless separately recorded.
 
 ## Expressions
 

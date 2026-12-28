@@ -134,6 +134,30 @@ mod candidate {
     }
 
     #[test]
+    fn statistics_and_fixed_shapes_coexist_without_kind_coercion() {
+        let src = "set ordinary to list of 4, 6, 9, 9
+set scores to array of 3 numbers filled with 0
+set grid to matrix of 2 rows and 3 columns filled with 0
+set cell 2, 3 of grid to median of ordinary
+replace item 1 of scores with spread of ordinary
+show cell 2, 3 of grid
+show item 1 of scores
+show modes of ordinary
+show ordinary";
+        assert_eq!(
+            run(src).unwrap(),
+            "7.5
+5
+9
+4, 6, 9, 9
+"
+        );
+        for stmt in ["show median of scores", "show modes of scores"] {
+            assert!(check(&format!("{ARRAY}\n{stmt}")).is_err(), "{stmt}");
+        }
+    }
+
+    #[test]
     fn storage_and_cumulative_work_are_shared() {
         let mut src = String::from("set ordinary to list of 1\n");
         for name in ["alpha", "beta", "gamma", "delta", "epsilon"] {
