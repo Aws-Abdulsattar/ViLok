@@ -66,7 +66,7 @@ fn constant_space_slicing_preserves_descriptor_semantics() {
 #[test]
 fn enforces_length_and_step_limits_atomically() {
     let e1 = BoundedRange::new(i128::MIN, i128::MAX, 1, BoundKind::Inclusive, lim()).unwrap_err();
-    assert_eq!(e1.kind, RangeErrorKind::LengthLimitExceeded);
+    assert_eq!(e1.kind, RangeErrorKind::ArithmeticOverflow);
     assert!(e1.is_uncatchable());
     let e2 = BoundedRange::new(
         1,

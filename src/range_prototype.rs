@@ -62,7 +62,9 @@ fn compute_len(start: i128, stop: i128, step: i128, bound: BoundKind) -> Result<
         let dist = stop.wrapping_sub(start) as u128;
         let abs_step = step as u128;
         let raw = match bound {
-            BoundKind::Inclusive => dist / abs_step + 1,
+            BoundKind::Inclusive => (dist / abs_step).checked_add(1).ok_or_else(|| {
+                RangeError::new(RangeErrorKind::ArithmeticOverflow, "range length overflow")
+            })?,
             BoundKind::Exclusive => (dist - 1) / abs_step + 1,
         };
         Ok(raw)
@@ -73,7 +75,9 @@ fn compute_len(start: i128, stop: i128, step: i128, bound: BoundKind) -> Result<
         let dist = start.wrapping_sub(stop) as u128;
         let abs_step = step.unsigned_abs();
         let raw = match bound {
-            BoundKind::Inclusive => dist / abs_step + 1,
+            BoundKind::Inclusive => (dist / abs_step).checked_add(1).ok_or_else(|| {
+                RangeError::new(RangeErrorKind::ArithmeticOverflow, "range length overflow")
+            })?,
             BoundKind::Exclusive => (dist - 1) / abs_step + 1,
         };
         Ok(raw)
