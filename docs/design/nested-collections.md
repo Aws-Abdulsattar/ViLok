@@ -57,9 +57,17 @@ work is counted once for the root and once for each visited value.
   mutation through an alias after validation. Constructing a second value
   validates and accounts for its complete tree again.
 
-A kind mismatch is a non-resource type error with a one-based path, such as
-`At item 2, nested item 1: Expected number, but found text.` Depth, item,
-aggregate-value, text-byte, work, and allocation failures are resource errors.
+A kind mismatch is a non-resource type error with a one-based path. For
+example, inserting an already-valid text list into an outer list of number
+lists produces `At item 1: Expected list of numbers, but found list of text.`
+Inner collections are validated when created, so an outer constructor cannot
+accept a previously validated number list containing an invalid text scalar.
+
+Depth, item, aggregate-value, text-byte, work, and allocation failures are
+resource errors. A tighter outer budget can still reject an otherwise valid
+inner list: combining a list containing `é` (two UTF-8 bytes) with a list
+containing `x` (one byte), under a two-byte total budget, produces
+`At item 2, nested item 1: The value tree contains 3 UTF-8 text bytes, above the limit of 2.`
 No partially validated collection is returned.
 
 This prototype bounds the accepted value model and its own validation work;
@@ -77,7 +85,7 @@ building unaccounted values and an input vector.
 | Mutability | Source append/remove/replace mutate a bounded list | Values are immutable; updates would create and revalidate a new value |
 | Equality | Source list equality is unavailable | Rust structural equality preserves type, order, and duplicates |
 | Resource scope | Shared live item/text counters and cumulative loop steps | Per-value-tree depth, item, node, text, and validation-work bounds |
-| Failure | Existing list diagnostics identify wrong item kind or index | Proposed one-based nested path identifies the exact mismatching value |
+| Failure | Existing list diagnostics identify wrong item kind or index | One-based type-shape mismatch at the rejected item; nested paths locate resource-limit failures |
 
 This tree representation is straightforward and keeps recursive types
 explicit. Its main costs are repeated tree validation when rebuilding a value
