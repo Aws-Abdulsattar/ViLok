@@ -1,4 +1,4 @@
-note Requires all three candidate features; vocabulary is still provisional.
+note Approved fixed and nested collections plus explicit BigDecimal arithmetic.
 set scores to list of 4, 6, 8
 set total to 0
 for each score in scores

@@ -18,15 +18,17 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - name: Exercise independently gated immutable nested source values
-        run: cargo test --locked --features candidate-nested-collections --test nested_collections_source
-      - name: Verify opt-in BigDecimal source candidate
-        run: cargo test --locked --features candidate-big-decimal --test big_decimal_source
-      - name: Exercise opt-in fixed-collection CLI and bounds
-        run: cargo test --locked --features candidate-fixed-collections --test fixed_collections_source
-      - name: Exercise opt-in queue source preview
-        run: cargo test --locked --features candidate-queues --test queue_source
-      - name: Check all opt-in source features together
+      - name: Verify explicit legacy opt-out rejects the promoted grammar
+        run: cargo test --locked --no-default-features --test nested_collections_source --test big_decimal_source --test fixed_collections_source
+      - name: Verify standalone nested compatibility feature
+        run: cargo test --locked --no-default-features --features candidate-nested-collections --test nested_collections_source
+      - name: Verify standalone BigDecimal compatibility feature
+        run: cargo test --locked --no-default-features --features candidate-big-decimal --test big_decimal_source
+      - name: Verify standalone fixed-collection compatibility feature
+        run: cargo test --locked --no-default-features --features candidate-fixed-collections --test fixed_collections_source
+      - name: Exercise independently opt-in queue source preview
+        run: cargo test --locked --no-default-features --features candidate-queues --test queue_source
+      - name: Check all source features together
         run: cargo test --locked --all-features
       - run: cargo clippy --locked --all-features --all-targets -- -D warnings
       - run: cargo fmt --manifest-path proofs/read-only-capability/Cargo.toml --check

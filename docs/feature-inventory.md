@@ -22,6 +22,9 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Iteration | `for each`, `repeat each`, `down to`, `by`, `break`, `continue`, `repeat while`, `repeat until` |
 | List processing | Same-kind map, filter, inclusive sublists |
 | Statistics | Median, nearest-rank percentile, spread and tied modes ([semantics](stats-library.md)) |
+| Fixed-shape collections | Fixed numeric/text arrays and rectangular numeric matrices; [approved grammar](design/fixed-collections-preview.md) |
+| Immutable nested collections | Explicit typed nested scalar trees with depth and path reads; [approved grammar](design/nested-values-preview.md) |
+| High-precision numbers | Separate BigDecimal kind, explicit text conversion and division precision; [approved grammar](design/big-decimal.md) |
 
 Compatibility: `count from ... to ... as place` remains accepted by the approved numeric-range decision. `stop repeating` and `skip this item` are implemented aliases, not canonical teaching syntax.
 
@@ -29,7 +32,6 @@ Compatibility: `count from ... to ... as place` remains accepted by the approved
 
 | Area | Syntax or behavior |
 | --- | --- |
-| Fixed-shape collections | Opt-in fixed arrays and rectangular numeric matrices; default build rejects the preview ([details](design/fixed-collections-preview.md)) |
 | FIFO and priority queues | Opt-in source preview with typed scalar entries, stable priorities, and shared run accounting; default builds reject it ([details](design/bounded-queues.md)) |
 | Additional yes/no behavior | General bare checks and boolean container values beyond the approved condition/filter slice |
 | Additional explicit types | Boolean and collection annotation decisions outside approved examples |

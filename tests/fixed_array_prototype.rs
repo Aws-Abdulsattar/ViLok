@@ -122,7 +122,7 @@ fn text_is_owned_and_failed_copy_does_not_change_the_old_value() {
 }
 
 #[test]
-fn approved_list_still_grows_and_shrinks_and_arrays_require_the_preview() {
+fn approved_list_still_grows_and_shrinks_and_arrays_follow_build_features() {
     let source = "set scores to list of 0, 0\nadd 42 to scores\nremove item 1 from scores\nshow item 2 of scores\nshow length of scores";
     let mut output = Vec::new();
     vilok::engine::check(source)

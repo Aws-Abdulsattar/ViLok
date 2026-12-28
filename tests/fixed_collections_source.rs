@@ -5,7 +5,7 @@ use std::process::Command;
 const SAMPLE: &str = "docs/design/fixed-collections-preview.vilok";
 
 #[test]
-fn default_or_opt_in_is_visible_in_the_real_cli() {
+fn default_or_explicit_opt_out_is_visible_in_the_real_cli() {
     let invoke = |cmd| {
         Command::new(env!("CARGO_BIN_EXE_vilok"))
             .args([cmd, SAMPLE])

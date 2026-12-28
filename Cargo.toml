@@ -8,9 +8,10 @@ license = "GPL-3.0-or-later"
 [dependencies]
 
 [features]
-# Proposed high-precision numeric syntax; disabled in all default builds.
+# Approved Dec 29: normal builds enable all three. Existing feature names are
+# retained for downstream compatibility; --no-default-features opts out.
+default = ["candidate-big-decimal", "candidate-fixed-collections", "candidate-nested-collections"]
 candidate-big-decimal = []
-# Proposed fixed-shape source syntax; disabled in all default builds.
 candidate-fixed-collections = []
 candidate-nested-collections = []
 # Proposed FIFO and priority queues; disabled in default builds.

@@ -160,6 +160,15 @@ show moved
 - Why: These choices compose into readable, typed scripts using the existing shared interpreter and bounded resource accounting.
 - What was ruled out: Implicit conversion, mutable aliases, recursion, first-class iterators, nested lists, arbitrary-precision migration, new general yes/no expression rules and generic signatures are not authorized by this decision. Other unapproved syntax remains provisional. No change to release version or host permissions.
 
+### Fixed shapes, immutable nested collections and explicit BigDecimal
+
+- Date: 2026-12-29
+- Decision: Sajid approved the three implemented source forms for ordinary builds, replacing their earlier opt-in-only status: fixed numeric/text arrays and rectangular numeric matrices, immutable typed nested scalar collections, and a separate exact high-precision BigDecimal kind. The exact wording and current limits are in [fixed collections](design/fixed-collections-preview.md), [nested values](design/nested-values-preview.md) and [BigDecimal](design/big-decimal.md).
+- Examples: `set cells to array of 2 numbers filled with 0`; `set grid to matrix of 2 rows and 3 columns filled with 0`; `set cell 2, 3 of grid to 4`; `set data to nested numbers depth 2 from ((1, 2.5), (), (7))`; `show leaf at 1, 2 of data`; `set amount to big decimal "1.000000000000000000001"`; `divide amount by divisor to 40 decimal places`.
+- Why: These were validated through the actual parser, shared interpreter, CLI and playground. They remain bounded pure local values and do not enable host I/O. The separate BigDecimal kind explicitly replaces the earlier one-public-number-kind restriction in the core grammar decision; ordinary Number keeps exactly its existing range, arithmetic and division/rounding behavior. Mixing them is a check-time error; conversions are explicit through text.
+- Compatibility: The existing Cargo feature names remain valid and are enabled by default. A deliberate host build with `--no-default-features` opts out; a ViLok script cannot change build features. Existing approved list grammar, one-based indexing, exact scalar kinds and immutable boundaries stay unchanged.
+- What was ruled out: Implicit Number widening, unrestricted precision, mutable nested values or collection aliases, BigDecimal collection fields or task signatures, implicit array/list conversions, matrix arithmetic, dictionary/table integrations, and new permission grants are not part of this approval. No release version change was approved.
+
 ## Open questions
 
 - Additional list-derived operations and task collection signatures not covered by the core decision remain proposals, as do optional values, list-of-record kinds and modules.
