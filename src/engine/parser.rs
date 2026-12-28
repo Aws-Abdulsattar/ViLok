@@ -763,7 +763,22 @@ fn parse_part<'a>(
         let (inner, kind) = grouped_expression(&parts[start..close], names, depth + 1)?;
         *pos = close + 1;
         Ok((inner, kind))
-    } else if token == ")" {
+    } else {
+        parse_atom_part(parts, pos, names, depth, token)
+    }
+}
+
+// Ordinary parenthesis recursion should not retain the large atom-dispatch frame.
+// This matters on platforms with smaller default test-thread stacks.
+#[inline(never)]
+fn parse_atom_part<'a>(
+    parts: &[&'a str],
+    pos: &mut usize,
+    names: &Names,
+    depth: usize,
+    token: &'a str,
+) -> Result<(Expression<'a>, Kind), String> {
+    if token == ")" {
         Err("Remove the extra ')' or add '(' before it.".into())
     } else if token == "-" {
         Err("Expected a value before '-'. For a negative number, write -3 with no space.".into())
@@ -1623,109 +1638,128 @@ fn parse_expr<'a>(
     depth: usize,
 ) -> Result<(Expression<'a>, Kind), String> {
     if parts.get(*pos) == Some(&"round") {
-        *pos += 1;
-        let inner_start = *pos;
-        if let Some(direction) = parts[*pos..]
-            .iter()
-            .position(|word| *word == "up" || *word == "down")
-        {
-            let direction = inner_start + direction;
-            if parts.get(direction + 1).is_some() {
-                return Err("Write 'round 12.567 up' or 'round 12.567 down'.".into());
-            }
-            let inner = &parts[inner_start..direction];
-            if inner.is_empty() {
-                return Err("Add a number to round up or down.".into());
-            }
-            let (rounded, kind) = expression(inner, names)?;
-            if kind != Kind::Number {
-                return Err("Only numbers can be rounded.".into());
-            }
-            *pos = direction + 1;
-            if parts[direction] == "up" {
-                return Ok((Expression::RoundUp(Box::new(rounded)), Kind::Number));
-            }
-            return Ok((Expression::RoundDown(Box::new(rounded)), Kind::Number));
-        }
-        let inner_end;
-        if parts.get(*pos) == Some(&"(") {
-            let open = *pos;
-            *pos += 1;
-            let mut nested = 1usize;
-            let mut close = None;
-            while *pos < parts.len() {
-                match parts[*pos] {
-                    "(" => {
-                        nested += 1;
-                        if nested > 32 {
-                            return Err(
-                                "Too many brackets inside each other. Use at most 32 levels."
-                                    .into(),
-                            );
-                        }
-                        *pos += 1;
-                    }
-                    ")" => {
-                        nested -= 1;
-                        if nested == 0 {
-                            close = Some(*pos);
-                            break;
-                        }
-                        *pos += 1;
-                    }
-                    _ => *pos += 1,
-                }
-            }
-            let close = close.ok_or_else(|| "Close this '(' with ')'.".to_string())?;
-            inner_end = close;
-            *pos = open + 1;
-            let inner = &parts[*pos..inner_end];
-            if inner.is_empty() {
-                return Err("Brackets need a value inside, like (1 + 2).".into());
-            }
-            let (rounded, kind) = expression(inner, names)?;
-            if kind != Kind::Number {
-                return Err("Only numbers can be rounded.".into());
-            }
-            *pos = close + 1;
-            if parts.get(*pos) != Some(&"to") {
-                return Err("Write 'round (1 / 3) to 2 places'.".into());
-            }
-            *pos += 1;
-            let places = parts
-                .get(*pos)
-                .ok_or("Add the number of decimal places, like 'round 1.005 to 2 places'.")?;
-            if !places.bytes().all(|byte| byte.is_ascii_digit()) {
-                return Err("Use a whole-number place count from 0 to 18.".into());
-            }
-            let places = places
-                .parse::<u32>()
-                .map_err(|_| "Use a whole-number place count from 0 to 18.")?;
-            if places > u32::from(MAX_SCALE) {
-                return Err("Use a whole-number place count from 0 to 18.".into());
-            }
-            *pos += 1;
-            if parts.get(*pos) != Some(&"places") {
-                return Err("Write 'places' after the rounding number.".into());
-            }
-            *pos += 1;
-            return Ok((Expression::Round(Box::new(rounded), places), Kind::Number));
-        }
+        return parse_round(parts, pos, names);
+    }
+    let (first_expr, first_kind) = parse_part(parts, pos, names, depth)?;
+    let mut active_sign: Option<Sign> = None;
+    let mut items = vec![first_expr];
 
-        let to = parts[inner_start..]
-            .iter()
-            .position(|word| *word == "to")
-            .map(|offset| inner_start + offset);
-        let to = to.ok_or("Write 'to' and a place count, like 'round price to 2 places'.")?;
-        let inner = &parts[inner_start..to];
+    while *pos < parts.len() {
+        let word = parts[*pos];
+        if word == ")" {
+            break;
+        }
+        let Some(sign) = parse_sign(word)? else {
+            return Err("Use +, -, * or 'with' between values.".into());
+        };
+        if let Some(previous) = active_sign {
+            if previous != sign {
+                return Err(BRACKET_HELP.into());
+            }
+        } else {
+            active_sign = Some(sign);
+        }
+        *pos += 1;
+        let (next_expr, next_kind) = parse_part(parts, pos, names, depth)?;
+        if sign != Sign::With && (first_kind == Kind::BigDecimal || next_kind == Kind::BigDecimal) {
+            if first_kind != next_kind {
+                return Err("Use two big decimals; Number is not implicitly promoted.".into());
+            }
+            if sign == Sign::Div {
+                return Err("Big decimal division needs explicit precision: divide a by b to 3 decimal places.".into());
+            }
+        } else if sign != Sign::With && (first_kind != Kind::Number || next_kind != Kind::Number) {
+            return Err(
+                "Only numbers can be used with +, -, or *. Use 'with' to join text.".into(),
+            );
+        }
+        items.push(next_expr);
+    }
+
+    match active_sign {
+        None => Ok((items.pop().unwrap(), first_kind)),
+        Some(Sign::With) => Ok((Expression::Chain(Sign::With, items), Kind::Text)),
+        Some(sign) if first_kind == Kind::BigDecimal => {
+            Ok((Expression::BigChain(sign, items), Kind::BigDecimal))
+        }
+        Some(sign) => Ok((Expression::Chain(sign, items), Kind::Number)),
+    }
+}
+
+#[inline(never)]
+fn parse_round<'a>(
+    parts: &[&'a str],
+    pos: &mut usize,
+    names: &Names,
+) -> Result<(Expression<'a>, Kind), String> {
+    *pos += 1;
+    let inner_start = *pos;
+    if let Some(direction) = parts[*pos..]
+        .iter()
+        .position(|word| *word == "up" || *word == "down")
+    {
+        let direction = inner_start + direction;
+        if parts.get(direction + 1).is_some() {
+            return Err("Write 'round 12.567 up' or 'round 12.567 down'.".into());
+        }
+        let inner = &parts[inner_start..direction];
         if inner.is_empty() {
-            return Err("Add a number to round, like 'round price to 2 places'.".into());
+            return Err("Add a number to round up or down.".into());
         }
         let (rounded, kind) = expression(inner, names)?;
         if kind != Kind::Number {
             return Err("Only numbers can be rounded.".into());
         }
-        *pos = to + 1;
+        *pos = direction + 1;
+        if parts[direction] == "up" {
+            return Ok((Expression::RoundUp(Box::new(rounded)), Kind::Number));
+        }
+        return Ok((Expression::RoundDown(Box::new(rounded)), Kind::Number));
+    }
+    let inner_end;
+    if parts.get(*pos) == Some(&"(") {
+        let open = *pos;
+        *pos += 1;
+        let mut nested = 1usize;
+        let mut close = None;
+        while *pos < parts.len() {
+            match parts[*pos] {
+                "(" => {
+                    nested += 1;
+                    if nested > 32 {
+                        return Err(
+                            "Too many brackets inside each other. Use at most 32 levels.".into(),
+                        );
+                    }
+                    *pos += 1;
+                }
+                ")" => {
+                    nested -= 1;
+                    if nested == 0 {
+                        close = Some(*pos);
+                        break;
+                    }
+                    *pos += 1;
+                }
+                _ => *pos += 1,
+            }
+        }
+        let close = close.ok_or_else(|| "Close this '(' with ')'.".to_string())?;
+        inner_end = close;
+        *pos = open + 1;
+        let inner = &parts[*pos..inner_end];
+        if inner.is_empty() {
+            return Err("Brackets need a value inside, like (1 + 2).".into());
+        }
+        let (rounded, kind) = expression(inner, names)?;
+        if kind != Kind::Number {
+            return Err("Only numbers can be rounded.".into());
+        }
+        *pos = close + 1;
+        if parts.get(*pos) != Some(&"to") {
+            return Err("Write 'round (1 / 3) to 2 places'.".into());
+        }
+        *pos += 1;
         let places = parts
             .get(*pos)
             .ok_or("Add the number of decimal places, like 'round 1.005 to 2 places'.")?;
@@ -1743,57 +1777,41 @@ fn parse_expr<'a>(
             return Err("Write 'places' after the rounding number.".into());
         }
         *pos += 1;
-        Ok((Expression::Round(Box::new(rounded), places), Kind::Number))
-    } else {
-        let (first_expr, first_kind) = parse_part(parts, pos, names, depth)?;
-        let mut active_sign: Option<Sign> = None;
-        let mut items = vec![first_expr];
-
-        while *pos < parts.len() {
-            let word = parts[*pos];
-            if word == ")" {
-                break;
-            }
-            let Some(sign) = parse_sign(word)? else {
-                return Err("Use +, -, * or 'with' between values.".into());
-            };
-            if let Some(previous) = active_sign {
-                if previous != sign {
-                    return Err(BRACKET_HELP.into());
-                }
-            } else {
-                active_sign = Some(sign);
-            }
-            *pos += 1;
-            let (next_expr, next_kind) = parse_part(parts, pos, names, depth)?;
-            if sign != Sign::With
-                && (first_kind == Kind::BigDecimal || next_kind == Kind::BigDecimal)
-            {
-                if first_kind != next_kind {
-                    return Err("Use two big decimals; Number is not implicitly promoted.".into());
-                }
-                if sign == Sign::Div {
-                    return Err("Big decimal division needs explicit precision: divide a by b to 3 decimal places.".into());
-                }
-            } else if sign != Sign::With
-                && (first_kind != Kind::Number || next_kind != Kind::Number)
-            {
-                return Err(
-                    "Only numbers can be used with +, -, or *. Use 'with' to join text.".into(),
-                );
-            }
-            items.push(next_expr);
-        }
-
-        match active_sign {
-            None => Ok((items.pop().unwrap(), first_kind)),
-            Some(Sign::With) => Ok((Expression::Chain(Sign::With, items), Kind::Text)),
-            Some(sign) if first_kind == Kind::BigDecimal => {
-                Ok((Expression::BigChain(sign, items), Kind::BigDecimal))
-            }
-            Some(sign) => Ok((Expression::Chain(sign, items), Kind::Number)),
-        }
+        return Ok((Expression::Round(Box::new(rounded), places), Kind::Number));
     }
+
+    let to = parts[inner_start..]
+        .iter()
+        .position(|word| *word == "to")
+        .map(|offset| inner_start + offset);
+    let to = to.ok_or("Write 'to' and a place count, like 'round price to 2 places'.")?;
+    let inner = &parts[inner_start..to];
+    if inner.is_empty() {
+        return Err("Add a number to round, like 'round price to 2 places'.".into());
+    }
+    let (rounded, kind) = expression(inner, names)?;
+    if kind != Kind::Number {
+        return Err("Only numbers can be rounded.".into());
+    }
+    *pos = to + 1;
+    let places = parts
+        .get(*pos)
+        .ok_or("Add the number of decimal places, like 'round 1.005 to 2 places'.")?;
+    if !places.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("Use a whole-number place count from 0 to 18.".into());
+    }
+    let places = places
+        .parse::<u32>()
+        .map_err(|_| "Use a whole-number place count from 0 to 18.")?;
+    if places > u32::from(MAX_SCALE) {
+        return Err("Use a whole-number place count from 0 to 18.".into());
+    }
+    *pos += 1;
+    if parts.get(*pos) != Some(&"places") {
+        return Err("Write 'places' after the rounding number.".into());
+    }
+    *pos += 1;
+    Ok((Expression::Round(Box::new(rounded), places), Kind::Number))
 }
 
 fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, Kind), String> {

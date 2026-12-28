@@ -930,6 +930,26 @@ fn brackets_need_values_and_mixed_signs_ask_for_brackets() {
     assert_eq!(run(&accepted, ""), "1\n");
 }
 
+// Use a deliberately smaller stack than the platform's usual test thread.
+// This catches accidental parser frame growth without raising any host limit.
+#[test]
+fn deepest_grouped_expressions_fit_small_stack_with_all_candidates() {
+    std::thread::Builder::new()
+        .name("bounded-group-parser".into())
+        .stack_size(512 * 1024)
+        .spawn(|| {
+            let plain = format!("show {}1{}", "(".repeat(32), ")".repeat(32));
+            assert_eq!(run(&plain, ""), "1\n");
+            let mixed = format!("show {}1{}", "1 + (".repeat(32), ")".repeat(32));
+            assert_eq!(run(&mixed, ""), "33\n");
+            let excess = format!("show {}1{}", "(".repeat(33), ")".repeat(33));
+            rejects(&excess, "Too many brackets inside each other");
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 #[test]
 fn checked_math_reports_overflow_both_ways() {
     for (source, message) in [

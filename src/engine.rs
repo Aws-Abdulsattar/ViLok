@@ -510,22 +510,6 @@ impl Expression<'_> {
         list_budget: &EvalBudget,
     ) -> Result<Value, Fault> {
         match self {
-            Self::Single(term) => Ok(term.get(values)),
-            Self::Boolean(condition) => Ok(Value::Boolean(condition.evaluate(
-                values,
-                value_limit,
-                list_budget,
-            )?)),
-            Self::TypeOf(kind) => Ok(Value::Text(Rc::from(kind_name_for_inspection(*kind)))),
-            Self::BigFromText(source) => {
-                let Value::Text(raw) = source.evaluate(values, value_limit, list_budget)? else {
-                    unreachable!("checked text")
-                };
-                list_budget.spend(Some(raw.len()))?;
-                BigDecimal::parse(&raw, BigLimits::default())
-                    .map(|v| Value::BigDecimal(Rc::new(v)))
-                    .map_err(big_fault)
-            }
             Self::BigChain(sign, parts) => {
                 let Value::BigDecimal(mut total) =
                     parts[0].evaluate(values, value_limit, list_budget)?
@@ -559,29 +543,6 @@ impl Expression<'_> {
                 }
                 Ok(Value::BigDecimal(total))
             }
-            Self::BigDivide(a, b, places) => {
-                let Value::BigDecimal(a) = a.evaluate(values, value_limit, list_budget)? else {
-                    unreachable!("checked big decimal")
-                };
-                let Value::BigDecimal(b) = b.evaluate(values, value_limit, list_budget)? else {
-                    unreachable!("checked big decimal")
-                };
-                list_budget.spend(a.division_work(&b, *places))?;
-                a.checked_div(&b, *places, BigLimits::default())
-                    .map(|v| Value::BigDecimal(Rc::new(v)))
-                    .map_err(big_fault)
-            }
-            Self::Round(expression, places) => {
-                let Value::Number(number) =
-                    expression.evaluate(values, value_limit, list_budget)?
-                else {
-                    unreachable!("check requires a number here")
-                };
-                number
-                    .round_to(*places)
-                    .map(Value::Number)
-                    .map_err(|error| Fault::skippable(decimal_error(error)))
-            }
             Self::Chain(Sign::With, parts) => {
                 let mut joined = String::new();
                 for (index, part) in parts.iter().enumerate() {
@@ -612,6 +573,60 @@ impl Expression<'_> {
                     total = checked_math(*sign, total, right).map_err(Fault::skippable)?;
                 }
                 Ok(Value::Number(total))
+            }
+            _ => self.evaluate_non_chain(values, value_limit, list_budget),
+        }
+    }
+
+    // Arithmetic grouping can nest to the documented depth. Keep the larger
+    // non-chain evaluator's frame off the stack for recursively evaluated chains.
+    #[inline(never)]
+    fn evaluate_non_chain(
+        &self,
+        values: &Values,
+        value_limit: usize,
+        list_budget: &EvalBudget,
+    ) -> Result<Value, Fault> {
+        match self {
+            Self::Chain(_, _) | Self::BigChain(_, _) => unreachable!("chain dispatch"),
+            Self::Single(term) => Ok(term.get(values)),
+            Self::Boolean(condition) => Ok(Value::Boolean(condition.evaluate(
+                values,
+                value_limit,
+                list_budget,
+            )?)),
+            Self::TypeOf(kind) => Ok(Value::Text(Rc::from(kind_name_for_inspection(*kind)))),
+            Self::BigFromText(source) => {
+                let Value::Text(raw) = source.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("checked text")
+                };
+                list_budget.spend(Some(raw.len()))?;
+                BigDecimal::parse(&raw, BigLimits::default())
+                    .map(|v| Value::BigDecimal(Rc::new(v)))
+                    .map_err(big_fault)
+            }
+            Self::BigDivide(a, b, places) => {
+                let Value::BigDecimal(a) = a.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("checked big decimal")
+                };
+                let Value::BigDecimal(b) = b.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("checked big decimal")
+                };
+                list_budget.spend(a.division_work(&b, *places))?;
+                a.checked_div(&b, *places, BigLimits::default())
+                    .map(|v| Value::BigDecimal(Rc::new(v)))
+                    .map_err(big_fault)
+            }
+            Self::Round(expression, places) => {
+                let Value::Number(number) =
+                    expression.evaluate(values, value_limit, list_budget)?
+                else {
+                    unreachable!("check requires a number here")
+                };
+                number
+                    .round_to(*places)
+                    .map(Value::Number)
+                    .map_err(|error| Fault::skippable(decimal_error(error)))
             }
             Self::NestedMake(spec) => Ok(Value::Nested(Rc::new(nested::Nested::create(
                 spec,
