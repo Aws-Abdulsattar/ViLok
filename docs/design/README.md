@@ -19,6 +19,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | [Data model](data-model.md) | Numbers, text, yes/no, lists, records |
 | [Type inspection](type-inspection.md) | Candidate `type of` expressions and static type checks |
 | [Bounded records](bounded-records.md) | Experimental internal record API, fixed and flexible layouts, resource limits |
+| [Nested collections](nested-collections.md) | Isolated typed immutable nested-value model and accounting proposal |
 | [Program structure](program-structure.md) | Notes, tasks, private names, several files, add-ons |
 | [Error handling](error-handling.md) | Message shape, `try` / `otherwise`, when to retry, and the candidate `try` implementation |
 | [Structured failure](structured-failure.md) | Failure classes, `try`/`otherwise` semantics and the engine-integration path |
