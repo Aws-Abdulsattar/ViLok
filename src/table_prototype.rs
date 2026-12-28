@@ -637,4 +637,79 @@ mod tests {
                 .contains("table work exceeds limit 1")
         );
     }
+
+    #[test]
+    fn row_column_and_cell_limits_are_checked_independently() {
+        let row_limit = TableBudget {
+            max_rows: 0,
+            ..TableBudget::default()
+        };
+        let mut no_rows = Table::empty(expense_schema(), row_limit).unwrap();
+        assert!(
+            no_rows
+                .add_row(
+                    vec![
+                        Cell::Text("Tea".into()),
+                        Cell::Number("1".into()),
+                        Cell::Flag(false),
+                    ],
+                    row_limit,
+                )
+                .unwrap_err()
+                .contains("row count 1 exceeds limit 0")
+        );
+        assert_eq!(no_rows.row_count(), 0);
+
+        let column_limit = TableBudget {
+            max_columns: 2,
+            ..TableBudget::default()
+        };
+        assert!(
+            Table::empty(expense_schema(), column_limit)
+                .unwrap_err()
+                .contains("column count 3 exceeds limit 2")
+        );
+
+        let cell_limit = TableBudget {
+            max_cell_bytes: 3,
+            ..TableBudget::default()
+        };
+        let mut short_cells = Table::empty(expense_schema(), cell_limit).unwrap();
+        assert!(
+            short_cells
+                .add_row(
+                    vec![
+                        Cell::Text("Coffee".into()),
+                        Cell::Number("1".into()),
+                        Cell::Flag(false),
+                    ],
+                    cell_limit,
+                )
+                .unwrap_err()
+                .contains("cell size 6 exceeds limit 3")
+        );
+        assert_eq!(short_cells.row_count(), 0);
+    }
+
+    #[test]
+    fn cloned_tables_do_not_share_mutable_rows() {
+        let original = expense_table();
+        let mut copy = original.clone();
+        copy.update_cell(
+            1,
+            "item",
+            Cell::Text("Changed".into()),
+            TableBudget::default(),
+        )
+        .unwrap();
+        copy.delete_row(2).unwrap();
+
+        assert_eq!(
+            original.cell(1, "item").unwrap(),
+            &Cell::Text("Coffee".into())
+        );
+        assert_eq!(original.row_count(), 2);
+        assert_eq!(copy.cell(1, "item").unwrap(), &Cell::Text("Changed".into()));
+        assert_eq!(copy.row_count(), 1);
+    }
 }
