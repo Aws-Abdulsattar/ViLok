@@ -133,22 +133,25 @@ impl Matrix {
         let end = start
             .checked_add(self.columns)
             .ok_or_else(|| "row end overflow".to_string())?;
-        Ok(self.elements[start..end].to_vec())
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(self.columns)
+            .map_err(|_| "matrix row allocation could not be completed".to_string())?;
+        values.extend_from_slice(&self.elements[start..end]);
+        Ok(values)
     }
 
     pub fn render(&self) -> String {
         let mut output = String::new();
-        for row in 1..=self.rows {
-            if row > 1 {
-                output.push_str(" | ");
-            }
-            let values = self.row(row).unwrap_or_default();
-            for (index, value) in values.iter().enumerate() {
-                if index > 0 {
+        for (index, value) in self.elements.iter().enumerate() {
+            if index > 0 {
+                if index % self.columns == 0 {
+                    output.push_str(" | ");
+                } else {
                     output.push_str(", ");
                 }
-                output.push_str(&value.to_string());
             }
+            output.push_str(&value.to_string());
         }
         output
     }
@@ -185,6 +188,12 @@ fn checked_product(rows: usize, columns: usize, limits: MatrixLimits) -> Result<
             "matrix element count {} exceeds limit {}",
             total, limits.max_elements
         ));
+    }
+    let memory_bytes = total
+        .checked_mul(std::mem::size_of::<Decimal>())
+        .ok_or_else(|| "matrix memory size overflow".to_string())?;
+    if memory_bytes > isize::MAX as usize {
+        return Err("matrix memory size exceeds the host allocation limit".to_string());
     }
     Ok(total)
 }
@@ -269,6 +278,27 @@ mod tests {
                 }
             )
             .is_err()
+        );
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn rejects_host_allocation_limit_before_reserving() {
+        let decimal_bytes = std::mem::size_of::<Decimal>();
+        let rows = (isize::MAX as usize) / decimal_bytes + 1;
+        let result = Matrix::filled(
+            rows,
+            1,
+            number("0"),
+            MatrixLimits {
+                max_rows: usize::MAX,
+                max_columns: usize::MAX,
+                max_elements: usize::MAX,
+            },
+        );
+        assert_eq!(
+            result,
+            Err("matrix memory size exceeds the host allocation limit".to_string())
         );
     }
 
