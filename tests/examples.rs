@@ -23,12 +23,12 @@ fn run(name: &str, input: &[u8]) -> Output {
     child.wait_with_output().unwrap()
 }
 
-fn check(name: &str) -> Output {
+fn check(path: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_vilok"))
         .arg("check")
-        .arg(script(name))
+        .arg(path)
         .output()
-        .unwrap()
+        .unwrap_or_else(|error| panic!("failed to run vilok check for {}: {error}", path.display()))
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -47,27 +47,110 @@ fn assert_success(output: &Output) {
     );
 }
 
+fn discover_examples(examples_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = std::fs::read_dir(examples_dir)
+        .map_err(|error| format!("failed to read {}: {error}", examples_dir.display()))?;
+
+    let mut paths = Vec::new();
+
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            format!(
+                "failed to read an entry in {}: {error}",
+                examples_dir.display()
+            )
+        })?;
+
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?;
+
+        if file_type.is_file() && path.extension() == Some(std::ffi::OsStr::new("vilok")) {
+            paths.push(path);
+        }
+    }
+
+    paths.sort();
+
+    if paths.is_empty() {
+        return Err(format!(
+            "no .vilok example files found in {}",
+            examples_dir.display()
+        ));
+    }
+
+    Ok(paths)
+}
+
 #[test]
 fn every_example_checks_without_prompting() {
     let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
-    let mut names = std::fs::read_dir(&examples_dir)
-        .unwrap()
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.ends_with(".vilok"))
-        .collect::<Vec<_>>();
-    names.sort();
-    assert!(
-        !names.is_empty(),
-        "the examples directory must not be empty"
-    );
-    for name in names {
-        let output = check(&name);
-        assert_success(&output);
+    let paths = discover_examples(&examples_dir).unwrap_or_else(|error| panic!("{error}"));
+
+    println!("Discovered {} .vilok examples.", paths.len());
+
+    for path in paths {
+        let output = check(&path);
+
+        assert!(
+            output.status.success(),
+            "{}: check failed: {}",
+            path.display(),
+            text(&output.stderr)
+        );
+
         let stdout = text(&output.stdout);
-        assert!(stdout.contains("Check passed."), "{name}: {stdout}");
-        assert!(!stdout.contains(": "), "{name} prompted: {stdout}");
+        assert!(
+            stdout.contains("Check passed."),
+            "{}: {stdout}",
+            path.display()
+        );
+        assert!(
+            !stdout.contains(": "),
+            "{} prompted: {stdout}",
+            path.display()
+        );
     }
+}
+
+#[test]
+fn empty_examples_directory_returns_clear_error() {
+    let temp_dir =
+        std::env::temp_dir().join(format!("vilok-empty-examples-{}", std::process::id()));
+
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    let result = discover_examples(&temp_dir);
+
+    assert!(result.is_err());
+    assert!(
+        result
+            .unwrap_err()
+            .contains("no .vilok example files found")
+    );
+
+    std::fs::remove_dir_all(&temp_dir).unwrap();
+}
+
+#[test]
+fn directories_with_vilok_extension_are_ignored() {
+    let temp_dir =
+        std::env::temp_dir().join(format!("vilok-non-regular-examples-{}", std::process::id()));
+
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    let fake_example = temp_dir.join("fake.vilok");
+    std::fs::create_dir(&fake_example).unwrap();
+
+    let real_example = temp_dir.join("real.vilok");
+    std::fs::write(&real_example, "").unwrap();
+
+    let result = discover_examples(&temp_dir).unwrap();
+
+    assert_eq!(result, vec![real_example]);
+
+    std::fs::remove_dir_all(&temp_dir).unwrap();
 }
 
 #[test]
