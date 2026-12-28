@@ -13,7 +13,9 @@ pub fn list_templates() -> &'static str {
 
 pub fn render_template(name: &str) -> Result<&'static str, TemplateError> {
     match name {
-        "greeting" => Ok("ask name \"What is your name?\"\nshow \"Hello, \" with name\n"),
+        "greeting" => {
+            Ok("show \"What is your name?\"\nask for text as name\nshow \"Hello, \" with name\n")
+        }
         "calculator" => Ok("set a to 6\nset b to 7\nset total to a plus b\nshow total\n"),
         "choice" => Ok(
             "set score to 85\nif score is at least 50\n    show \"Pass\"\notherwise\n    show \"Try again\"\nend if\n",
