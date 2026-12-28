@@ -456,6 +456,7 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
         ("big-decimal", cfg!(feature = "candidate-big-decimal")),
         ("dictionary", cfg!(feature = "candidate-dictionaries")),
         ("typed-table", cfg!(feature = "candidate-tables")),
+        ("fixed-tuples", cfg!(feature = "candidate-tuples")),
     ];
     let added = promoted_examples
         .iter()

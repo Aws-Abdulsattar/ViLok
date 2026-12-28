@@ -381,6 +381,7 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
             "'{name}' is not a list. Set it with 'list of' first."
         )),
         Some(Kind::Table) => Err("A table is not an ordinary list.".into()),
+        Some(Kind::Tuple(_)) => Err("A tuple is not an ordinary list.".into()),
         Some(Kind::Dictionary(_)) => Err("A dictionary is not an ordinary list.".into()),
         Some(Kind::Queue(_)) => Err("A queue is not an ordinary list.".into()),
         Some(Kind::Nested(_)) => {
@@ -406,6 +407,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         Kind::Queue(_)
         | Kind::Dictionary(_)
         | Kind::Table
+        | Kind::Tuple(_)
         | Kind::Nested(_)
         | Kind::Fixed(_)
         | Kind::List(_)
@@ -447,6 +449,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Queue(shape) => shape.description(),
         Kind::Dictionary(_) => "a dictionary",
         Kind::Table => "a table",
+        Kind::Tuple(_) => "a tuple",
         Kind::Record => "records",
     }
 }
@@ -463,6 +466,7 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::Queue(shape) => shape.description(),
         Kind::Dictionary(_) => "a dictionary",
         Kind::Table => "a table",
+        Kind::Tuple(_) => "a tuple",
         Kind::Record => "a record",
     }
 }
@@ -709,6 +713,21 @@ fn parse_collection_part<'a>(
             }
             _ => {}
         }
+    }
+    if cfg!(feature = "candidate-tuples")
+        && let ["position", index, "of", name, ..] = &parts[*pos..]
+        && let Some(Kind::Tuple(shape)) = names.get(name)
+    {
+        if !is_whole_literal(index) {
+            return Err("A tuple position needs a positive whole-number literal.".into());
+        }
+        let one = index
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| shape.at(n).map(|kind| (n, kind)))
+            .ok_or_else(|| "The tuple has no such position; positions start at one.".to_string())?;
+        *pos += 4;
+        return Ok(Some((Expression::TupleGet(name, one.0), one.1)));
     }
     if NESTED_CANDIDATE {
         match &parts[*pos..] {
@@ -1882,6 +1901,26 @@ fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, K
     if parts.is_empty() {
         return Err("Expected a value, like 20 or \"Hello\".".into());
     }
+    if cfg!(feature = "candidate-tuples") && parts[0] == "tuple" && parts.get(1) == Some(&"of") {
+        let items = &parts[2..];
+        if items.len() < 3 || items.len().is_multiple_of(2) || items.len() > 15 {
+            return Err("Write two to eight tuple values separated by commas.".into());
+        }
+        let mut shape = tuple::Shape::empty();
+        let mut values = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            if index % 2 == 1 {
+                if *item != "," {
+                    return Err("Separate tuple values with commas.".into());
+                }
+            } else {
+                let (value, kind) = term(item, names)?;
+                shape.push(kind)?;
+                values.push(value);
+            }
+        }
+        return Ok((Expression::TupleMake(values, shape), Kind::Tuple(shape)));
+    }
     if parts[0] == "list" && parts.get(1) == Some(&"of") {
         let mut items = Vec::new();
         let mut item_kind = None;
@@ -2803,6 +2842,7 @@ struct Parser<'a> {
     iterating_lists: Vec<&'a str>,
     loop_depth: usize,
     task_return_allowed: bool,
+    return_kinds: Vec<(usize, Kind)>,
 }
 
 impl<'a> Parser<'a> {
@@ -3389,6 +3429,43 @@ impl<'a> Parser<'a> {
     }
 
     #[inline(never)]
+    fn parse_tuple_unpack(
+        &mut self,
+        _line: usize,
+        tokens: &[&'a str],
+        names: &mut Names<'a>,
+        _depth: usize,
+    ) -> Result<Action<'a>, String> {
+        let ["set", parts @ .., "from", source] = tokens else {
+            return Err("Write 'set width, height from dimensions'.".into());
+        };
+        let Some(Kind::Tuple(shape)) = names.get(source) else {
+            return Err("Unpack values from a tuple.".into());
+        };
+        if parts.len() != shape.len() * 2 - 1 {
+            return Err("Use exactly one target per tuple position.".into());
+        }
+        let mut targets = Vec::new();
+        for (index, word) in parts.iter().enumerate() {
+            if index % 2 == 1 {
+                if *word != "," {
+                    return Err("Separate tuple targets with commas.".into());
+                }
+            } else {
+                if targets.contains(word) {
+                    return Err("Each tuple target must be distinct.".into());
+                }
+                self.reject_constant(names, word)?;
+                if names.get(word).copied() != shape.at(index / 2 + 1) {
+                    return Err("Each tuple target must already exist and match its position's scalar kind.".into());
+                }
+                targets.push(*word);
+            }
+        }
+        Ok(Action::TupleUnpack(source, targets))
+    }
+
+    #[inline(never)]
     fn parse_matrix_operation(
         &mut self,
         _line: usize,
@@ -3822,7 +3899,8 @@ impl<'a> Parser<'a> {
                 if parts.is_empty() {
                     return Err("Add a value after 'give back', like 'give back 25'.".into());
                 }
-                let (value, _kind) = expression(parts, names)?;
+                let (value, kind) = expression(parts, names)?;
+                self.return_kinds.push((line, kind));
                 Action::GiveBack(value)
             }
             ["skip", "this", "item"] => {
@@ -4105,6 +4183,7 @@ impl<'a> Parser<'a> {
                     Kind::Queue(_)
                     | Kind::Dictionary(_)
                     | Kind::Table
+                    | Kind::Tuple(_)
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -4158,6 +4237,7 @@ impl<'a> Parser<'a> {
                     Kind::Queue(_)
                     | Kind::Dictionary(_)
                     | Kind::Table
+                    | Kind::Tuple(_)
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -4559,6 +4639,9 @@ impl<'a> Parser<'a> {
                 {
                     Self::parse_matrix_operation
                 }
+                ["set", _, ",", .., "from", _] if cfg!(feature = "candidate-tuples") => {
+                    Self::parse_tuple_unpack
+                }
                 ["set", _, "to", "an", "empty", "dictionary", "of", ..]
                 | ["set", "key", _, "of", _, "to", ..]
                 | ["set", _, "to", "value", "of", "key", ..]
@@ -4784,6 +4867,7 @@ fn task_definition<'a>(
         iterating_lists: Vec::new(),
         loop_depth: 0,
         task_return_allowed: true,
+        return_kinds: Vec::new(),
     };
     let body = parser
         .block(&mut names, 0)
@@ -4791,6 +4875,22 @@ fn task_definition<'a>(
     parser.line = return_line;
     let (return_value, return_kind) =
         expression(&return_tokens[2..], &names).map_err(|why| (parser.line, why))?;
+    if matches!(return_kind, Kind::Tuple(_))
+        || parser
+            .return_kinds
+            .iter()
+            .any(|(_, kind)| matches!(kind, Kind::Tuple(_)))
+    {
+        for &(line, kind) in &parser.return_kinds {
+            if kind != return_kind {
+                return Err((
+                    line,
+                    "Every tuple task return must have the same ordered scalar kinds and arity."
+                        .into(),
+                ));
+            }
+        }
+    }
     if !matches!(
         return_kind,
         Kind::Text
@@ -4800,11 +4900,11 @@ fn task_definition<'a>(
             | Kind::List(ElementKind::Number)
             | Kind::List(ElementKind::Decimal)
             | Kind::List(ElementKind::Boolean)
+            | Kind::Tuple(_)
     ) {
         return Err((
             parser.line,
-            "Tasks can return text, numbers, yes/no values or bounded lists of one scalar kind."
-                .into(),
+            "Tasks can return text, numbers, yes/no values, bounded lists or fixed tuples.".into(),
         ));
     }
     Ok(TaskDefinition {
@@ -4935,7 +5035,27 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
     // Return kinds are established from task bodies by task_definition. Rebuild
     // signatures once those definitions are available.
     let mut tasks = Vec::new();
-    for raw in raw_tasks.iter().cloned() {
+    let mut task_order = Vec::new();
+    let mut known = procedure_names.clone();
+    while known.len() < task_names.len() {
+        let mut advanced = false;
+        for raw in &raw_tasks {
+            let name = raw.header[1];
+            if !known.contains(name) && call_graph[name].iter().all(|called| known.contains(called))
+            {
+                known.insert(name);
+                task_order.push(raw.clone());
+                advanced = true;
+            }
+        }
+        if !advanced {
+            return Err(error(
+                1,
+                "Task return dependencies could not be resolved.".into(),
+            ));
+        }
+    }
+    for raw in task_order {
         if raw
             .body
             .last()
@@ -4990,6 +5110,7 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
                 iterating_lists: Vec::new(),
                 loop_depth: 0,
                 task_return_allowed: false,
+                return_kinds: Vec::new(),
             };
             let body = parser
                 .block(&mut names, 0)
@@ -5011,6 +5132,7 @@ pub fn check<'a>(source: &'a str) -> Result<Program<'a>, String> {
         iterating_lists: Vec::new(),
         loop_depth: 0,
         task_return_allowed: false,
+        return_kinds: Vec::new(),
     };
     let mut program = parser
         .block(&mut names, 0)

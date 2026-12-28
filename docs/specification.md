@@ -359,3 +359,7 @@ A table is declared with `set expenses to table`, one or more `column item as te
 ## Approved matrix arithmetic
 
 Declare a new result with `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, or `set product to left matrix multiplied by right matrix`. Inputs are numeric matrices; scaling uses a Number literal or name. Addition requires equal shapes, multiplication requires the left column count to match the right row count, and transpose swaps dimensions. Every intermediate operation is checked exact Decimal arithmetic. Numeric overflow and incompatible shapes are recoverable data failures, unlike shared storage/work exhaustion. The result does not alias its inputs. [Design](design/matrix-arithmetic.md).
+
+## Approved fixed tuples
+
+A tuple is created with `tuple of 12, 8, "cm"`; each of two to eight ordered fields is a scalar literal or scalar name (text, Number or boolean). Read with `position 2 of dimensions` using a one-based whole-number literal. `set width, height, unit from dimensions` assigns distinct already-declared mutable scalar slots of the same ordered kinds; validation and work preflight happen before any assignment. Tuple values are immutable and exact. Tuple tasks may use `give back tuple of amount, "kg"`; all checked return paths must agree in arity and ordered kinds. Shared storage and work limits apply. [Design](design/bounded-tuples.md).

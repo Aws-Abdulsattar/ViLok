@@ -4,6 +4,8 @@ Last checked on 2026-12-29 against merged main and the approved source promotion
 
 For the eight settled grammar choices and remaining prototype integration order, see [the approved table](design/core-candidates.md). These choices are recorded in [decisions](decisions.md#core-grammar). The additional fixed-shape collections, immutable nested values and separate BigDecimal kind were approved separately on December 29; [their decision](decisions.md#fixed-shapes-immutable-nested-collections-and-explicit-bigdecimal) enables them in normal builds. No release version has changed. Historical branch notes below predate the decision.
 
+Fixed heterogeneous tuples are approved source: checked shape, scalar projection, atomic unpack and task returns. The original isolated prototype remains tested.
+
 ## Shared work
 
 Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and linked issues for current assignments and handoffs. Follow [CONTRIBUTING.md](../CONTRIBUTING.md) and [AGENTS.md](../AGENTS.md). The latest issue comment and pull request track ongoing work.

@@ -1,0 +1,19 @@
+set dimensions to tuple of 12, 8, "cm"
+show position 2 of dimensions
+set width to 0
+set height to 0
+set unit to ""
+set width, height, unit from dimensions
+show width
+show height
+show unit
+set measurement to weigh using 12.50
+set weight to 0
+set measure_unit to ""
+set weight, measure_unit from measurement
+show weight
+show measure_unit
+
+task weigh using amount as number
+    give back tuple of amount, "kg"
+end task

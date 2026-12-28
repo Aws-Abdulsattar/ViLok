@@ -3,7 +3,7 @@
 #[path = "../src/tuple_prototype.rs"]
 mod tuple_prototype;
 use tuple_prototype::*;
-use vilok::decimal::Decimal;
+use vilok::decimal::{self, Decimal};
 
 const LIMITS: Limits = Limits {
     fields: 8,

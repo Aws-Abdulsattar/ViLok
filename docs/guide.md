@@ -91,6 +91,20 @@ Table columns have fixed names and kinds (text, number or boolean). Add one valu
 
 After declaring numeric matrices, use `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, or `set product to left matrix multiplied by right matrix`. Results have a fresh name and never change the input matrices. Addition needs equal shapes, multiplication needs matching inner dimensions, and scaling accepts an ordinary Number. [Example and bounds](design/matrix-arithmetic.md).
 
+## Keep several different values together
+
+```vilok
+set dimensions to tuple of 12, 8, "cm"
+show position 2 of dimensions
+set width to 0
+set height to 0
+set unit to ""
+set width, height, unit from dimensions
+show unit
+```
+
+A tuple has two to eight fixed scalar positions. The position number must be a literal; unpack uses existing, distinct targets of matching kinds. A task can return a tuple with `give back tuple of amount, "kg"`. [Runnable example](design/tuple-source.vilok).
+
 ## Build a reusable report
 
 ```text

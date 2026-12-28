@@ -253,5 +253,26 @@
     "expected_contains": [
       "7.5\n1\n3\n2\n-2\n3.75\n-6\n1.25"
     ]
+  },
+  {
+    "name": "approved_fixed_tuple_unpack_and_task",
+    "mode": "run",
+    "source": "set dimensions to tuple of 12, 8, \"cm\"\nshow position 2 of dimensions\nset width to 0\nset height to 0\nset unit to \"\"\nset width, height, unit from dimensions\nshow width\nshow height\nshow unit\nset measurement to weigh using 12.50\nset weight to 0\nset measure_unit to \"\"\nset weight, measure_unit from measurement\nshow weight\nshow measure_unit\n\ntask weigh using amount as number\n    give back tuple of amount, \"kg\"\nend task\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "8\n12\n8\ncm\n12.5\nkg"
+    ]
+  },
+  {
+    "name": "approved_fixed_tuple_reject_dynamic_position",
+    "mode": "check",
+    "source": "set dimensions to tuple of 12, 8\nset place to 1\nshow position place of dimensions",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": [
+      "positive whole-number literal",
+      "No steps ran"
+    ]
   }
 ]

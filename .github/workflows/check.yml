@@ -19,7 +19,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - name: Verify explicit legacy opt-out rejects the promoted grammar
-        run: cargo test --locked --no-default-features --test nested_collections_source --test big_decimal_source --test fixed_collections_source --test dictionary_source --test table_source --test matrix_arithmetic_source
+        run: cargo test --locked --no-default-features --test nested_collections_source --test big_decimal_source --test fixed_collections_source --test dictionary_source --test table_source --test matrix_arithmetic_source --test tuple_source
       - name: Verify standalone nested compatibility feature
         run: cargo test --locked --no-default-features --features candidate-nested-collections --test nested_collections_source
       - name: Verify standalone BigDecimal compatibility feature
@@ -32,6 +32,8 @@ jobs:
         run: cargo test --locked --no-default-features --features candidate-dictionaries --test dictionary_source
       - name: Verify standalone typed-table compatibility feature
         run: cargo test --locked --no-default-features --features candidate-tables --test table_source
+      - name: Verify standalone tuple compatibility feature
+        run: cargo test --locked --no-default-features --features candidate-tuples --test tuple_source
       - name: Check all source features together
         run: cargo test --locked --all-features
       - run: cargo clippy --locked --all-features --all-targets -- -D warnings

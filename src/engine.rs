@@ -4,6 +4,7 @@ mod nested;
 mod parser;
 mod queue;
 mod table;
+mod tuple;
 use crate::big_decimal_prototype::{BigDecimal, Limits as BigLimits};
 use big_decimal::{EvalBudget, big_fault};
 mod fixed;
@@ -32,6 +33,7 @@ enum Kind {
     Queue(queue::Shape),
     Dictionary(ElementKind),
     Table,
+    Tuple(tuple::Shape),
     Record,
 }
 
@@ -49,6 +51,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
         Kind::Queue(shape) => shape.description(),
         Kind::Dictionary(_) => "dictionary",
         Kind::Table => "table",
+        Kind::Tuple(_) => "tuple",
         Kind::Record => "record",
     }
 }
@@ -66,6 +69,7 @@ enum Value {
     Queue(Rc<RefCell<queue::Queue>>),
     Dictionary(Rc<RefCell<dictionary::Dictionary>>),
     Table(Rc<RefCell<table::Table>>),
+    Tuple(Rc<tuple::Tuple>),
 }
 
 impl Value {
@@ -85,6 +89,7 @@ impl Value {
             Self::Queue(v) => Kind::Queue(v.borrow().shape),
             Self::Dictionary(v) => Kind::Dictionary(v.borrow().kind),
             Self::Table(_) => Kind::Table,
+            Self::Tuple(v) => Kind::Tuple(v.shape),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -111,6 +116,9 @@ impl Value {
             Self::Table(_) => {
                 Err("Read a table cell or row count before using a table as a value.".into())
             }
+            Self::Tuple(value) => value
+                .display(limit, &budget.lists)
+                .map_err(|fault| fault.why),
             Self::Dictionary(_) => {
                 Err("Read a key or a list of keys before using a dictionary as a value.".into())
             }
@@ -131,6 +139,7 @@ impl PartialEq for Value {
             (Self::BigDecimal(left), Self::BigDecimal(right)) => left == right,
             (Self::Text(left), Self::Text(right)) => left == right,
             (Self::Boolean(left), Self::Boolean(right)) => left == right,
+            (Self::Tuple(a), Self::Tuple(b)) => a.fields == b.fields,
             (Self::Record(left), Self::Record(right)) => {
                 let left = left.borrow();
                 let right = right.borrow();
@@ -171,6 +180,8 @@ enum Expression<'a> {
     Boolean(Box<Condition<'a>>),
     List(Vec<Term<'a>>, ElementKind),
     ListEmpty(ElementKind),
+    TupleMake(Vec<Term<'a>>, tuple::Shape),
+    TupleGet(&'a str, usize),
     FixedFill(Box<fixed::Fill<'a>>),
     MatrixOperation(Box<fixed::MatrixOperation<'a>>),
     NestedMake(Box<nested::Spec<'a>>),
@@ -304,6 +315,7 @@ enum Action<'a> {
     TableAdd(&'a str, Vec<Expression<'a>>),
     TableUpdate(&'a str, &'a str, Box<(Term<'a>, Expression<'a>)>),
     TableRemove(&'a str, Term<'a>),
+    TupleUnpack(&'a str, Vec<&'a str>),
     Keep(&'a str, Expression<'a>),
     RecordCreate(&'a str, Vec<RecordEntry<'a>>),
     RecordSet(&'a str, &'a str, Expression<'a>),
@@ -628,6 +640,23 @@ impl Expression<'_> {
         match self {
             Self::Chain(_, _) | Self::BigChain(_, _) => unreachable!("chain dispatch"),
             Self::Single(term) => Ok(term.get(values)),
+            Self::TupleMake(terms, shape) => {
+                let mut fields = Vec::new();
+                fields
+                    .try_reserve_exact(terms.len())
+                    .map_err(|_| Fault::from("Could not reserve tuple fields."))?;
+                for term in terms {
+                    fields.push(term.get(values));
+                }
+                Ok(Value::Tuple(Rc::new(tuple::Tuple::new(
+                    fields,
+                    *shape,
+                    &list_budget.lists,
+                )?)))
+            }
+            Self::TupleGet(name, position) => {
+                tuple::lookup(values, name)?.get(*position, &list_budget.lists)
+            }
             Self::Boolean(condition) => Ok(Value::Boolean(condition.evaluate(
                 values,
                 value_limit,
@@ -1526,6 +1555,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Boolean(value) => Ok(ListElement::boolean(value)),
         Value::Nested(_) => Err("An ordinary list cannot hold nested collections.".into()),
         Value::Table(_) => Err("An ordinary list cannot hold a table.".into()),
+        Value::Tuple(_) => Err("An ordinary list cannot hold a tuple.".into()),
         Value::Dictionary(_) => Err("An ordinary list cannot hold a dictionary.".into()),
         Value::Queue(_) => Err("An ordinary list cannot hold a queue.".into()),
         Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
@@ -1552,6 +1582,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::BigDecimal(_)
         | Value::Nested(_)
         | Value::Table(_)
+        | Value::Tuple(_)
         | Value::Dictionary(_)
         | Value::Queue(_)
         | Value::Fixed(_)
@@ -1619,6 +1650,12 @@ impl Comparison<'_> {
     ) -> Result<bool, Fault> {
         let left = self.left.evaluate(values, value_limit, list_budget)?;
         let right = self.right.evaluate(values, value_limit, list_budget)?;
+        if let (Value::Tuple(a), Value::Tuple(b)) = (&left, &right) {
+            list_budget
+                .lists
+                .charge_steps(a.work().saturating_add(b.work()))
+                .map_err(|e| e.to_string())?;
+        }
         if let (Value::BigDecimal(a), Value::BigDecimal(b)) = (&left, &right) {
             list_budget.spend(a.aligned_work(b))?;
             let order = a.checked_cmp(b, BigLimits::default()).map_err(big_fault)?;
@@ -2532,6 +2569,34 @@ impl<'a> Run<'a, '_> {
                     .borrow_mut()
                     .remove(row.number(&self.values), &self.list_budget.lists)
                     .map_err(fail)?;
+            }
+            Action::TupleUnpack(name, targets) => {
+                let tuple = Rc::clone(tuple::lookup(&self.values, name).map_err(fail)?);
+                if targets.len() != tuple.fields.len() {
+                    return Err(fail(
+                        "Tuple unpacking needs one target for each position.".into(),
+                    ));
+                }
+                for (index, (target, field)) in targets.iter().zip(&tuple.fields).enumerate() {
+                    self.reject_constant(target)
+                        .map_err(|why| fail(why.into()))?;
+                    if targets[..index].contains(target)
+                        || self.values.get(target).map(Value::kind) != Some(field.kind())
+                    {
+                        return Err(fail(
+                            "Tuple targets must be distinct existing values of matching kinds."
+                                .into(),
+                        ));
+                    }
+                }
+                self.list_budget
+                    .lists
+                    .charge_steps(tuple.work())
+                    .map_err(|e| fail(e.to_string().into()))?;
+                // All slots exist and are checked; replacement requires no allocation.
+                for (target, field) in targets.iter().zip(&tuple.fields) {
+                    *self.values.get_mut(target).expect("preflighted target") = field.clone();
+                }
             }
             Action::DictionaryCreate(name, kind) => {
                 self.set_value(

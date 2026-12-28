@@ -12,6 +12,7 @@ pub mod queue_prototype;
 pub mod record;
 pub mod table_prototype;
 pub mod task;
+pub mod tuple_prototype;
 pub mod web;
 
 #[cfg(target_arch = "wasm32")]

@@ -187,6 +187,12 @@ show moved
 - Decision: Sajid approved `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, and `set product to left matrix multiplied by right matrix`. Each operation produces an independent fixed numeric matrix and takes declared matrix operands and an ordinary Number literal/name for scaling. Addition requires equal shapes; multiplication requires compatible inner dimensions. Arithmetic preserves existing checked exact Decimal semantics, including intermediate overflow. Shared storage and work limits are fatal; shape mismatch and numeric overflow are recoverable data errors.
 - Compatibility: The existing fixed-collections feature enables these statements in default builds and disables them with explicit legacy opt-out. No new dependencies, permissions, aliases, broadcasting, implicit conversion or release bump. [Matrix arithmetic design and runnable example](design/matrix-arithmetic.md).
 
+### Fixed heterogeneous tuples
+
+- Date: 2026-12-29
+- Decision: Sajid approved `set dimensions to tuple of 12, 8, "cm"`, `show position 2 of dimensions`, `set width, height, unit from dimensions`, and `give back tuple of amount, "kg"`. Two to eight scalar fields, fixed ordered shape, one-based literal access, 1,024 summed UTF-8 bytes. Every return path of a tuple task uses the same shape. Unpack assigns distinct existing mutable scalar slots atomically after validation; stored values are immutable.
+- Compatibility: Default `candidate-tuples` feature; explicit legacy opt-out, no implicit conversion, nested fields or mutable aliases. No host permissions. [Design and example](design/bounded-tuples.md).
+
 ## Open questions
 
 - Additional list-derived operations and task collection signatures not covered by the core decision remain proposals, as do optional values, list-of-record kinds and modules.
