@@ -115,7 +115,7 @@ impl Decimal {
                 .normalize())
             } else {
                 let mul_pow = shift - self.scale;
-                let factor = 100i128
+                let factor = 10i128
                     .checked_pow(mul_pow)
                     .ok_or_else(|| UnitError::new("Conversion factor overflow"))?;
                 let unscaled = self.unscaled.checked_mul(factor).ok_or_else(|| {
