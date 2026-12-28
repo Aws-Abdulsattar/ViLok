@@ -313,6 +313,22 @@ impl Decimal {
         })
     }
 
+    /// Monotonic fixed-point key for bounded rank selection. The representation
+    /// invariant (magnitude at most 2^63, scale at most 18) fits in i128.
+    pub(crate) fn rank_key(self) -> i128 {
+        self.coefficient * pow10(MAX_SCALE - self.scale) as i128
+    }
+
+    /// Arithmetic mean of two numbers, rounded once under the division policy.
+    /// Their unrounded sum may legitimately exceed the stored number range.
+    pub(crate) fn checked_midpoint(self, other: Self) -> Result<Self, DecimalError> {
+        let sum = self.rank_key() + other.rank_key();
+        let divisor = 2 * pow10(MAX_SCALE - DIVISION_SCALE);
+        let magnitude = sum.unsigned_abs();
+        let rounded = magnitude / divisor + u128::from(magnitude % divisor >= divisor / 2);
+        Self::finish_division(rounded, sum < 0)
+    }
+
     /// Checked exact addition.
     pub fn checked_add(self, other: Self) -> Result<Self, DecimalError> {
         let scale = self.scale.max(other.scale);

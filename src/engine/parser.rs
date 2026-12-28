@@ -350,6 +350,9 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
             "This name might have no value here. Set it first on every path, or write the text in double quotes.".into()
         }
     })?;
+    if matches!(kind, Kind::Fixed(_)) {
+        return Err("Select an array item or matrix cell; a fixed collection cannot be copied or passed as a value.".into());
+    }
     Ok((Term::Name(word), *kind))
 }
 
@@ -358,6 +361,9 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         Some(Kind::List(kind)) => Ok(*kind),
         Some(Kind::Text | Kind::Number | Kind::BigDecimal | Kind::Boolean) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
+        )),
+        Some(Kind::Fixed(_)) => Err(format!(
+            "'{name}' has a fixed shape, not a list. Read or replace a single entry."
         )),
         Some(Kind::Record) => Err(format!(
             "'{name}' is a record, not a list. Set it with 'list of' first."
@@ -373,7 +379,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         Kind::Text => Some(ElementKind::Text),
         Kind::Number => Some(ElementKind::Decimal),
         Kind::Boolean => Some(ElementKind::Boolean),
-        Kind::List(_) | Kind::Record | Kind::BigDecimal => None,
+        Kind::Fixed(_) | Kind::List(_) | Kind::Record | Kind::BigDecimal => None,
     }
 }
 
@@ -405,6 +411,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::BigDecimal => "big decimals",
         Kind::Boolean => "yes or no values",
         Kind::List(_) => "lists",
+        Kind::Fixed(kind) => kind.description(),
         Kind::Record => "records",
     }
 }
@@ -416,8 +423,55 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::BigDecimal => "a big decimal",
         Kind::Boolean => "a yes/no value",
         Kind::List(_) => "a list",
+        Kind::Fixed(kind) => kind.description(),
         Kind::Record => "a record",
     }
+}
+
+const FIXED_CANDIDATE: bool = cfg!(feature = "candidate-fixed-collections");
+
+fn fixed_number<'a>(word: &'a str, names: &Names<'_>) -> Result<Term<'a>, String> {
+    let (number, kind) = term(word, names)?;
+    if kind != Kind::Number {
+        return Err("A position or size needs a number.".into());
+    }
+    Ok(number)
+}
+
+fn fixed_creation<'a>(
+    names: &mut Names<'a>,
+    name: &'a str,
+    kind: FixedKind,
+    first: &'a str,
+    second: Option<&'a str>,
+    fill: &'a str,
+) -> Result<Action<'a>, String> {
+    // A new declaration cannot resize or replace an existing named collection.
+    if names.contains_key(name) {
+        return Err(format!(
+            "'{name}' already has a value. Choose a new name or replace an entry."
+        ));
+    }
+    let first = fixed_number(first, names)?;
+    let second = second.map(|v| fixed_number(v, names)).transpose()?;
+    let (fill, found) = term(fill, names)?;
+    if found != kind.scalar() {
+        return Err(format!(
+            "A {} needs {} as its fill.",
+            kind.description(),
+            kind_name(kind.scalar())
+        ));
+    }
+    define(names, name, Kind::Fixed(kind))?;
+    Ok(Action::Set(
+        name,
+        Expression::FixedFill(Box::new(fixed::Fill {
+            kind,
+            first,
+            second,
+            fill,
+        })),
+    ))
 }
 
 fn parse_sign(word: &str) -> Result<Option<Sign>, String> {
@@ -445,6 +499,56 @@ fn parse_part<'a>(
     let Some(&token) = parts.get(*pos) else {
         return Err("Expected a value after the sign.".into());
     };
+    if FIXED_CANDIDATE {
+        match &parts[*pos..] {
+            ["cell", row, ",", col, "of", name, ..] => {
+                if names.get(name) != Some(&Kind::Fixed(FixedKind::Matrix)) {
+                    return Err("Select a cell from a matrix.".into());
+                }
+                let position =
+                    FixedPosition(fixed_number(row, names)?, Some(fixed_number(col, names)?));
+                *pos += 6;
+                return Ok((Expression::FixedGet(name, Box::new(position)), Kind::Number));
+            }
+            [axis @ ("rows" | "columns"), "of", name, ..]
+                if names.get(name) == Some(&Kind::Fixed(FixedKind::Matrix)) =>
+            {
+                *pos += 3;
+                return Ok((
+                    Expression::FixedExtent(name, *axis == "columns"),
+                    Kind::Number,
+                ));
+            }
+            ["length", "of", name, ..]
+                if matches!(
+                    names.get(name),
+                    Some(Kind::Fixed(FixedKind::Numbers | FixedKind::Text))
+                ) =>
+            {
+                *pos += 3;
+                return Ok((Expression::FixedExtent(name, false), Kind::Number));
+            }
+            ["item", idx, "of", name, ..]
+                if matches!(
+                    names.get(name),
+                    Some(Kind::Fixed(FixedKind::Numbers | FixedKind::Text))
+                ) =>
+            {
+                let Some(Kind::Fixed(kind)) = names.get(name) else {
+                    unreachable!()
+                };
+                *pos += 4;
+                return Ok((
+                    Expression::FixedGet(
+                        name,
+                        Box::new(FixedPosition(fixed_number(idx, names)?, None)),
+                    ),
+                    kind.scalar(),
+                ));
+            }
+            _ => {}
+        }
+    }
     if token == "(" {
         if depth == 32 {
             return Err("Too many brackets inside each other. Use at most 32 levels.".into());
@@ -1059,6 +1163,53 @@ fn parse_part<'a>(
         };
         *pos += 1;
         Ok((expression, Kind::Number))
+    } else if token == "percentile" && parts.get(*pos + 2) == Some(&"of") {
+        let Some([_, rank, "of", name]) = parts.get(*pos..=*pos + 3) else {
+            return Err("Write 'percentile 90 of scores' with a numeric list.".into());
+        };
+        let (rank, kind) = term(rank, names)?;
+        if kind != Kind::Number {
+            return Err("The percentile must be a whole number from 0 through 100.".into());
+        }
+        if !matches!(
+            list_kind(name, names)?,
+            ElementKind::Number | ElementKind::Decimal
+        ) {
+            return Err("Percentiles work only on numeric lists.".into());
+        }
+        *pos += 4;
+        Ok((
+            Expression::ListStatistic(name, statistics::Statistic::Percentile(rank)),
+            Kind::Number,
+        ))
+    } else if matches!(token, "median" | "spread" | "modes")
+        && parts.get(*pos + 1) == Some(&"of")
+        && !parts
+            .get(*pos + 2)
+            .is_some_and(|name| names.get(name) == Some(&Kind::Record))
+    {
+        let name = *parts
+            .get(*pos + 2)
+            .ok_or_else(|| format!("Add a numeric list after '{token} of'."))?;
+        if !matches!(
+            list_kind(name, names)?,
+            ElementKind::Number | ElementKind::Decimal
+        ) {
+            return Err(format!("'{token} of' works only on numeric lists."));
+        }
+        *pos += 3;
+        if token == "modes" {
+            return Ok((
+                Expression::ListModes(name),
+                Kind::List(list_kind(name, names)?),
+            ));
+        }
+        let operation = if token == "median" {
+            statistics::Statistic::Median
+        } else {
+            statistics::Statistic::Spread
+        };
+        Ok((Expression::ListStatistic(name, operation), Kind::Number))
     } else if matches!(token, "sum" | "minimum" | "maximum" | "average")
         && parts.get(*pos + 1) == Some(&"of")
     {
@@ -2245,6 +2396,10 @@ fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
                     | "minimum"
                     | "maximum"
                     | "average"
+                    | "median"
+                    | "spread"
+                    | "modes"
+                    | "percentile"
             )
         )
         && parts.iter().all(|word| {
@@ -2711,6 +2866,76 @@ impl<'a> Parser<'a> {
                     }
                     Action::Continue
                 }
+                [
+                    "set",
+                    name,
+                    "to",
+                    "array",
+                    "of",
+                    n,
+                    ty,
+                    "filled",
+                    "with",
+                    fill,
+                ] if FIXED_CANDIDATE => {
+                    let kind = match *ty {
+                        "numbers" => FixedKind::Numbers,
+                        "text" => FixedKind::Text,
+                        _ => return Err("Fixed arrays hold numbers or text.".into()),
+                    };
+                    fixed_creation(names, name, kind, n, None, fill)?
+                }
+                [
+                    "set",
+                    name,
+                    "to",
+                    "matrix",
+                    "of",
+                    r,
+                    "rows",
+                    "and",
+                    c,
+                    "columns",
+                    "filled",
+                    "with",
+                    fill,
+                ] if FIXED_CANDIDATE => {
+                    fixed_creation(names, name, FixedKind::Matrix, r, Some(c), fill)?
+                }
+                ["set", "cell", row, ",", col, "of", name, "to", parts @ ..] if FIXED_CANDIDATE => {
+                    self.reject_constant(names, name)?;
+                    if names.get(name) != Some(&Kind::Fixed(FixedKind::Matrix)) {
+                        return Err("Set a cell only in a matrix.".into());
+                    }
+                    let pos =
+                        FixedPosition(fixed_number(row, names)?, Some(fixed_number(col, names)?));
+                    let (value, kind) = expression(parts, names)?;
+                    if kind != Kind::Number {
+                        return Err("Matrix cells hold numbers.".into());
+                    }
+                    Action::FixedReplace(name, pos, value)
+                }
+                ["replace", "item", idx, "of", name, "with", parts @ ..]
+                    if FIXED_CANDIDATE
+                        && matches!(
+                            names.get(name),
+                            Some(Kind::Fixed(FixedKind::Text | FixedKind::Numbers))
+                        ) =>
+                {
+                    self.reject_constant(names, name)?;
+                    let Some(Kind::Fixed(kind)) = names.get(name) else {
+                        unreachable!()
+                    };
+                    let pos = FixedPosition(fixed_number(idx, names)?, None);
+                    let (value, found) = expression(parts, names)?;
+                    if found != kind.scalar() {
+                        return Err(format!(
+                            "This array holds {} only.",
+                            kind_name(kind.scalar())
+                        ));
+                    }
+                    Action::FixedReplace(name, pos, value)
+                }
                 ["set", name, "to", "record"] if !names.contains_key("record") => {
                     let entries = self.record_body(names, line)?;
                     let fields = entries
@@ -2901,7 +3126,7 @@ impl<'a> Parser<'a> {
                         Kind::Text => ElementKind::Text,
                         Kind::Number => ElementKind::Decimal,
                         Kind::Boolean => ElementKind::Boolean,
-                        Kind::List(_) | Kind::Record | Kind::BigDecimal => {
+                        Kind::Fixed(_) | Kind::List(_) | Kind::Record | Kind::BigDecimal => {
                             return Err("Only scalar lists can be mapped yet.".into());
                         }
                     };
@@ -2947,7 +3172,7 @@ impl<'a> Parser<'a> {
                         Kind::Text => ElementKind::Text,
                         Kind::Number => ElementKind::Decimal,
                         Kind::Boolean => ElementKind::Boolean,
-                        Kind::List(_) | Kind::Record | Kind::BigDecimal => {
+                        Kind::Fixed(_) | Kind::List(_) | Kind::Record | Kind::BigDecimal => {
                             return Err("Only scalar lists can be filtered yet.".into());
                         }
                     };
@@ -3009,6 +3234,7 @@ impl<'a> Parser<'a> {
                                 | Expression::ListReverse(_)
                                 | Expression::ListCombine(_, _)
                                 | Expression::ListSort(_)
+                                | Expression::ListModes(_)
                                 | Expression::ListUnique(_)
                                 | Expression::ListRange(_, _, _)
                                 | Expression::RecordFields(_)

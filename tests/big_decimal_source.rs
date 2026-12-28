@@ -124,3 +124,28 @@ show big * divide"#;
         assert_eq!(out, b"2\n2\n");
     }
 }
+
+#[cfg(all(
+    feature = "candidate-big-decimal",
+    feature = "candidate-fixed-collections"
+))]
+#[test]
+fn approved_core_and_both_numeric_candidates_interoperate() {
+    let source = include_str!("../examples/candidates/combined-numeric.vilok");
+    let expected = b"3\n18.000000000000000000001\n";
+    let mut output = Vec::new();
+    engine::check(source)
+        .unwrap()
+        .run(&mut &b""[..], &mut output)
+        .unwrap();
+    assert_eq!(&output, expected);
+    let play = vilok::web::play::run(source, "", 4096);
+    assert!(play.ok, "{}", play.message);
+    assert_eq!(&play.output, expected);
+    let cli = std::process::Command::new(env!("CARGO_BIN_EXE_vilok"))
+        .args(["run", "examples/candidates/combined-numeric.vilok"])
+        .output()
+        .unwrap();
+    assert!(cli.status.success(), "{:?}", cli.stderr);
+    assert_eq!(&cli.stdout, expected);
+}

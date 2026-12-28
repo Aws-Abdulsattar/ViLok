@@ -1,6 +1,6 @@
 # ViLok language specification
 
-This describes what the interpreter in this repository actually does today, checked against `src/engine.rs` and `src/engine/parser.rs` on 2026-12-26. Proposed features remain in [design/README.md](design/README.md). The workspace package version stays 0.2.0 until Sajid approves a release number.
+This describes what the interpreter in this repository actually does today, checked against `src/engine.rs` and `src/engine/parser.rs` on 2026-12-29. Proposed features remain in [design/README.md](design/README.md). The workspace package version stays 0.2.0 until Sajid approves a release number.
 
 Each section starts with the plain version. "Exact rules" are for people building or testing the interpreter.
 
@@ -18,7 +18,7 @@ Exact rules:
 
 ## Statements
 
-There are ten commands.
+The original core commands are below. [Approved extensions](#approved-core-grammar) describe the additional forms.
 
 | Command | Form | What it does |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ Exact decimals and `/` are implemented. `round expression to places` is availabl
 
 ## Values
 
-There are three kinds of value.
+The original three kinds of value are below; the approved extensions add fixed records and the typed task/filter and yes/no condition forms described in [core grammar](#approved-core-grammar).
 
 - **Numbers**: signed whole numbers and exact base-ten decimals. Whole numbers keep the existing range from -9223372036854775808 to 9223372036854775807. A minus touching the digits makes a negative number: `-3`. `- 3` with a space fails. Literals use up to 18 decimal places and the storage is canonical: `1`, `1.0` and `1.00` display as `1`.
 - **Text**: any characters between straight double quotes, on one line, with no double quote or control character (such as a tab) inside. `""` is empty text.
@@ -115,7 +115,7 @@ To use different signs in one expression, add brackets to say which part comes f
 
 `add` appends one item. `remove item N from list` removes that position and shifts later items down. `replace item N of list with value` updates one existing position. The new value must have the list's existing kind. Each update is checked before changing the list. Duplicates are allowed, order is preserved, and `show fruits` displays text items joined by comma and space without quotes.
 
-Lists are not copied by assignment: `set other to fruits` is rejected. Create a separate list with another `list of` literal. This avoids hidden shared mutation while list values are being introduced. The initial syntax does not include empty-list construction, insertion at a position, list equality or list iteration; see [bounded-lists.md](design/bounded-lists.md).
+Lists are not copied by plain assignment: `set other to fruits` is rejected. Create a separate list with another `list of` literal. This avoids hidden shared mutation while list values are being introduced. Explicit empty-list construction, insertion and equality are outside the approved core; iteration and derived lists are covered below.
 
 Arithmetic uses checked exact decimals while running. Addition, subtraction and multiplication are exact; division rounds only the result to at most ten places, with ties away from zero. Rounding uses `round expression to 2 places`, with 0 to 18 places. Overflow and division by zero stop the run with the usual line and steps-completed diagnostic. Checking a program does not execute arithmetic.
 
@@ -239,11 +239,35 @@ These are temporary implementation limits, not language rules (see docs/state.md
 | Words for comparisons; `and`/`or` never mixed | Intended (decided) |
 | Lowercase names; command and joining words reserved | Intended (decided) |
 | A name set to different kinds on two `if` paths is unusable after `end if` | Accidental, rare |
-| No list iteration, functions, file commands or windows | Not built yet |
+| No file commands or windows | Not built yet |
 
-## Candidate list processing expressions
+## Approved core grammar
 
-The following forms are implemented for review:
+The eight choices in [the decision log](decisions.md#core-grammar) are approved as of 2026-12-29; the remaining preview syntax is not automatically approved. Existing programs remain valid.
+
+```ebnf
+binding      = ("set" | "keep") name ["as" scalar_type] "to" expression ;
+record       = "set" name "to" "record" NEWLINE field {field} "end" "record" ;
+field        = name ":" expression NEWLINE ;
+field_read   = name "of" record_name ;
+field_update = "set" name "of" record_name "to" expression ;
+foreach      = "for" "each" name "in" list_name NEWLINE block "end" "for" ;
+repeat_until = "repeat" "until" condition NEWLINE block "end" "repeat" ;
+task_def     = "task" name ["using" parameter {"," parameter}] NEWLINE block ["give" "back" expression NEWLINE] "end" "task" ;
+parameter    = name "as" scalar_type ;
+task_call    = "set" name "to" task_name ["using" expression {"," expression}] ;
+map_filter   = ("map" | "filter") list_name "using" task_name ;
+slice        = "items" number "through" number "of" list_name ;
+statistics   = ("median" | "spread" | "modes") "of" list_name | "percentile" item_index "of" list_name ;
+```
+
+These rules describe the approved scalar task and binding examples; further type forms remain provisional. An annotation checks the existing value's kind; it does not coerce. A `keep` name cannot change. Fixed records check each field's fixed kind and expose no mutable reference. Every task uses a private frame; returning calls and `do` procedures cannot mutate caller names, and recursive cycles are rejected before the run. Loop item names are new and local. Iterating lists forbids changing the source list during iteration. `repeat until` executes its body first, then tests the condition. For approved conditional repetition, `ready is yes` checks a boolean value; the general boolean language remains under review.
+
+Map requires a single-argument task returning the input element kind; filter requires a single-argument task returning yes/no. Both retain input order and existing kinds even when empty, without aliasing the source. Slices use one-based inclusive indices. Numeric statistics work on numeric lists, using the current exact decimal domain, nearest-rank whole percentiles (0–100), maximum minus minimum and all tied modes in ascending order. Resource exhaustion cannot be caught; empty/invalid statistical inputs produce catchable data failures. See [numeric statistics](stats-library.md).
+
+## Other list processing expressions
+
+The following forms are implemented for review, except `items ... through ... of ...`, which is approved:
 
 ```ebnf
 derived_list = "copy" "of" list_name
@@ -264,7 +288,7 @@ inclusive and must exist. Numeric summaries require a text-free numeric list.
 These operations use existing list, text and step budgets. Optional values,
 collection task calls and module resolution remain partial or proposed.
 
-## Candidate repeat-while, constants and composed tasks
+## Approved repeat-while, constants and composed tasks
 
 ```ebnf
 constant      = "keep" name ("as" scalar_type)? "to" expression ;
@@ -279,10 +303,9 @@ non-progressing loop. Task calls may compose acyclic tasks; direct and indirect
 cycles are rejected at check time. Procedures end without `give back` and run
 through `do`; they have private frames and cannot change caller names.
 
-## Candidate control and collection checks
+## Approved ranges and provisional collection checks
 
-The following grammar is implemented for maintainer review but is not yet a
-decided language rule:
+The numeric-range and nearest-loop control forms are approved. Collection membership remains provisional:
 
 ```ebnf
 range      = "repeat" "each" name "from" expression ("to" expression |
@@ -302,4 +325,4 @@ record field names exactly. Both can be negated with `not`.
 Outside a loop, `break` and `continue` are check-time errors. Range overflow,
 invalid steps and range arithmetic failures follow existing checked-number and
 step-limit rules. The one-million-step limit, 32-block limit and collection
-caps are unchanged. See [the implementation candidate](design/control-and-membership.md).
+caps are unchanged. See [range and membership details](design/control-and-membership.md). Existing `count from ... as ...` / `end count` loops remain compatible; `repeat each` is canonical. `stop repeating` and `skip this item` are implemented aliases, not the canonical spelling.

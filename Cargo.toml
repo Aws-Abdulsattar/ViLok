@@ -5,7 +5,10 @@ edition = "2024"
 default-run = "vilok"
 license = "GPL-3.0-or-later"
 
-[features]
-candidate-big-decimal = []
-
 [dependencies]
+
+[features]
+# Proposed high-precision numeric syntax; disabled in all default builds.
+candidate-big-decimal = []
+# Proposed fixed-shape source syntax; disabled in all default builds.
+candidate-fixed-collections = []

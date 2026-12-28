@@ -2,6 +2,8 @@
 
 > **Status:** Isolated Rust prototype for issue #100. It does not approve public syntax or change the current language guide. It adds no I/O, unsafe code, external dependency or numerical library.
 
+A separate [default-off source preview](design/fixed-collections-preview.md) connects rectangular numeric cells to the normal checker and runner. The reference model below is still isolated; it is not a promise of approved syntax.
+
 ## Why a matrix is distinct
 
 Ordinary ViLok lists are homogeneous one-dimensional collections and cannot contain lists. A matrix is a separate rectangular numeric collection: every value is an exact decimal, every row has the same column count, and allocation is bounded before values are copied.

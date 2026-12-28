@@ -2,6 +2,9 @@ mod big_decimal;
 mod parser;
 use crate::big_decimal_prototype::{BigDecimal, Limits as BigLimits};
 use big_decimal::{EvalBudget, big_fault};
+mod fixed;
+mod statistics;
+use fixed::{Fixed, FixedKind, FixedPosition};
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
@@ -20,6 +23,7 @@ enum Kind {
     Text,
     Boolean,
     List(ElementKind),
+    Fixed(FixedKind),
     Record,
 }
 
@@ -32,6 +36,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
         Kind::List(ElementKind::Text) => "list of text",
         Kind::List(ElementKind::Number | ElementKind::Decimal) => "list of numbers",
         Kind::List(ElementKind::Boolean) => "list of booleans",
+        Kind::Fixed(kind) => kind.description(),
         Kind::Record => "record",
     }
 }
@@ -44,6 +49,7 @@ enum Value {
     Boolean(bool),
     List(Rc<RefCell<List<ListElement>>>),
     Record(Rc<RefCell<Record>>),
+    Fixed(Rc<RefCell<Fixed>>),
 }
 
 impl Value {
@@ -58,6 +64,7 @@ impl Value {
                     .kind()
                     .expect("language lists retain their type when empty"),
             ),
+            Self::Fixed(v) => Kind::Fixed(v.borrow().kind),
             Self::Record(_) => Kind::Record,
         }
     }
@@ -80,6 +87,7 @@ impl Value {
                 .borrow()
                 .display_within(limit)
                 .map_err(|error| error.to_string()),
+            Self::Fixed(_) => Err("Select an array item or a matrix cell to show.".into()),
             Self::Record(record) => record
                 .borrow()
                 .display_within(limit)
@@ -135,6 +143,9 @@ enum Expression<'a> {
     Boolean(Box<Condition<'a>>),
     List(Vec<Term<'a>>, ElementKind),
     ListEmpty(ElementKind),
+    FixedFill(Box<fixed::Fill<'a>>),
+    FixedGet(&'a str, Box<FixedPosition<'a>>),
+    FixedExtent(&'a str, bool),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
     ListEnd(&'a str, bool),
@@ -152,6 +163,8 @@ enum Expression<'a> {
     ListMinimum(&'a str),
     ListMaximum(&'a str),
     ListAverage(&'a str),
+    ListModes(&'a str),
+    ListStatistic(&'a str, statistics::Statistic<'a>),
     RecordField(&'a str, &'a str),
     RecordFields(&'a str),
     Absolute(Box<Expression<'a>>),
@@ -254,6 +267,7 @@ enum Action<'a> {
     Ask(&'a str, Kind),
     ListAdd(&'a str, Expression<'a>),
     ListInsert(&'a str, Term<'a>, Expression<'a>),
+    FixedReplace(&'a str, FixedPosition<'a>, Expression<'a>),
     ListClear(&'a str),
     ListRemove(&'a str, Term<'a>),
     ListReplace(&'a str, Term<'a>, Expression<'a>),
@@ -590,6 +604,34 @@ impl Expression<'_> {
                 }
                 Ok(Value::Number(total))
             }
+            Self::FixedFill(spec) => {
+                let fixed::Fill {
+                    kind,
+                    first,
+                    second,
+                    fill,
+                } = spec.as_ref();
+                let fixed = Fixed::filled(
+                    *kind,
+                    first.number(values),
+                    second.as_ref().map(|v| v.number(values)),
+                    fill.get(values),
+                    &list_budget.lists,
+                )?;
+                Ok(Value::Fixed(Rc::new(RefCell::new(fixed))))
+            }
+            Self::FixedGet(name, position) => {
+                let fixed = fixed::lookup(values, name)?.borrow();
+                let offset = fixed.offset(position, values)?;
+                fixed.read(offset, &list_budget.lists)
+            }
+            Self::FixedExtent(name, columns) => {
+                let fixed = fixed::lookup(values, name)?.borrow();
+                let n = if *columns { fixed.columns } else { fixed.first };
+                let n = i64::try_from(n)
+                    .map_err(|_| "This dimension is too large to count.".to_owned())?;
+                Ok(Value::Number(Decimal::from(n)))
+            }
             Self::List(items, kind) => {
                 let mut list = List::new_typed(*kind, ListLimits::default(), &list_budget.lists);
                 for item in items {
@@ -787,6 +829,8 @@ impl Expression<'_> {
                     .map(Value::Number)
                     .ok_or_else(|| Fault::skippable("This list is empty, so there is no maximum."))
             }
+            Self::ListModes(name) => statistics::modes(values, name),
+            Self::ListStatistic(name, operation) => statistics::evaluate(values, name, operation),
             Self::ListAverage(name) => {
                 let elements = snapshot_list(values, name)?;
                 if elements.is_empty() {
@@ -1388,6 +1432,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Number(number) => Ok(ListElement::decimal(number)),
         Value::Boolean(value) => Ok(ListElement::boolean(value)),
         Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
+        Value::Fixed(_) => Err("A list cannot hold a fixed collection.".into()),
         Value::List(_) => Err("Lists cannot contain other lists.".into()),
         Value::Record(_) => Err("Lists cannot contain records yet.".into()),
     }
@@ -1407,7 +1452,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::Text(text) => Ok(RecordValue::text_rc(text)),
         Value::Number(number) => Ok(RecordValue::decimal(number)),
         Value::Boolean(value) => Ok(RecordValue::boolean(value)),
-        Value::BigDecimal(_) | Value::List(_) | Value::Record(_) => Err(
+        Value::BigDecimal(_) | Value::Fixed(_) | Value::List(_) | Value::Record(_) => Err(
             "Record fields can hold text, numbers or yes/no values, not another collection.".into(),
         ),
     }
@@ -2035,6 +2080,21 @@ impl<'a> Run<'a, '_> {
                         .borrow_mut()
                         .insert(zero_index, element)
                         .map_err(|error| fail(error.to_string().into()))?;
+                }
+                Action::FixedReplace(name, position, expr) => {
+                    self.reject_constant(name).map_err(|why| fail(why.into()))?;
+                    let fixed = fixed::lookup(&self.values, name).map_err(fail)?;
+                    let offset = fixed
+                        .borrow()
+                        .offset(position, &self.values)
+                        .map_err(fail)?;
+                    let value = expr
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(fail)?;
+                    fixed
+                        .borrow_mut()
+                        .replace(offset, value, &self.list_budget.lists)
+                        .map_err(fail)?;
                 }
                 Action::ListClear(name) => {
                     self.reject_constant(name).map_err(|why| fail(why.into()))?;

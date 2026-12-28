@@ -575,13 +575,17 @@ impl RunBudget {
 
     /// Charges one element visit.
     fn charge_step(&self) -> Result<(), ListError> {
+        self.charge_steps(1)
+    }
+
+    pub(crate) fn charge_steps(&self, count: usize) -> Result<(), ListError> {
         let mut counters = self.counters.borrow_mut();
-        if counters.iterations >= self.limits.max_iterations {
+        if count > self.limits.max_iterations - counters.iterations {
             return Err(ListError::TooManySteps {
                 limit: self.limits.max_iterations,
             });
         }
-        counters.iterations += 1;
+        counters.iterations += count;
         Ok(())
     }
 }
@@ -808,6 +812,48 @@ impl<T: ListItem> List<T> {
         self.budget.replace_text_bytes(old_bytes, new_bytes)?;
         self.text_bytes = next_text_bytes;
         Ok(std::mem::replace(&mut self.elements[index], item))
+    }
+
+    /// In-place heapsort for unpublished scratch. A budget failure can leave
+    /// the scratch in partial order; callers must discard it. No extra array,
+    /// recursion, or unmetered comparator loop is involved.
+    pub(crate) fn sort_scratch_by(
+        &mut self,
+        compare: impl Fn(&T, &T) -> std::cmp::Ordering,
+    ) -> Result<(), ListError> {
+        fn sift<T>(
+            items: &mut [T],
+            mut root: usize,
+            budget: &RunBudget,
+            cmp: &impl Fn(&T, &T) -> std::cmp::Ordering,
+        ) -> Result<(), ListError> {
+            while root < items.len() / 2 {
+                let mut child = 2 * root + 1;
+                if child + 1 < items.len() {
+                    budget.charge_step()?;
+                    if cmp(&items[child], &items[child + 1]).is_lt() {
+                        child += 1;
+                    }
+                }
+                budget.charge_step()?;
+                if !cmp(&items[root], &items[child]).is_lt() {
+                    break;
+                }
+                items.swap(root, child);
+                root = child;
+            }
+            Ok(())
+        }
+        let n = self.elements.len();
+        for parent in (0..n / 2).rev() {
+            sift(&mut self.elements, parent, &self.budget, &compare)?;
+        }
+        for end in (1..n).rev() {
+            self.budget.charge_step()?;
+            self.elements.swap(0, end);
+            sift(&mut self.elements[..end], 0, &self.budget, &compare)?;
+        }
+        Ok(())
     }
 
     /// Removes every item and gives back all of the list's room.

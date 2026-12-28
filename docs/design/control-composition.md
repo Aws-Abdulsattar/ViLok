@@ -1,6 +1,6 @@
-# Candidate repeat-while, constants and composed tasks
+# Repeat-while, constants and composed tasks
 
-**Status: implemented for maintainer review, not approved language behavior.**
+**Status:** Conditional repetition, typed bindings and the typed task/procedure slice were approved on 2026-12-29 in [the core decision](../decisions.md#core-grammar). Further signatures, collection types and general boolean rules remain proposals.
 
 ## Repeat while
 
@@ -31,8 +31,7 @@ end repeat
 The body runs first. ViLok then checks the condition. When the condition is
 true, the loop stops; otherwise it runs the body again. `break` stops the loop
 immediately. `continue` skips the rest of the body and checks the condition
-for the next round. This wording is implemented for maintainer review but is
-not approved language behavior.
+for the next round. This pre/post distinction is approved.
 
 ## Constants
 

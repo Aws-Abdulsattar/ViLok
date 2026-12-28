@@ -51,7 +51,68 @@ remove item 3 from groceries
 show groceries
 ```
 
-`list of` makes a list of text or numbers, all one kind. Item numbers start at 1. `add` puts an item at the end; `remove` and `replace` use an existing item number. A missing item is an error. A list literal needs an item; lists cannot be nested, compared or copied to another name yet, and `for each` has not been added.
+`list of` makes a list of text or numbers, all one kind. Item numbers start at 1. `add` puts an item at the end; `remove` and `replace` use an existing item number. A missing item is an error. A list literal needs an item; nested lists are not supported. Use `for each` to visit items without changing the list.
+
+## Build a reusable report
+
+```text
+set scores to list of 4, 6, 9
+set doubled to map scores using double
+set passed to filter doubled using passing
+set total as number to 0
+for each score in passed
+    set total to total + score
+end for
+set item_info to record
+    price: 2.50
+    amount: 0
+end record
+set amount of item_info to total
+show amount of item_info
+show median of scores
+show percentile 90 of scores
+show spread of scores
+show modes of scores
+do announce
+
+task double using amount as number
+    give back amount * 2
+end task
+
+task passing using score as number
+    give back score is at least 12
+end task
+
+task announce
+    show "Done"
+end task
+```
+
+Use `set price as number to 2.50` to check the kind and `keep label as text to "ok"` for a constant. A task checks its typed inputs before any steps run, keeps private names and cannot call itself, even indirectly. A task with no result uses `do`. Put definitions after your main steps. Record fields keep their kinds; `price of item_info` reads a field and `set price of item_info to 3` updates it.
+
+Map returns the same kind of item; filter keeps items where its task returns yes. Both preserve order and leave the input alone. `items 2 through 3 of scores` makes a new list, including both one-based positions. Statistics use bounded numeric lists; see [rules and examples](stats-library.md).
+
+## Repeat with conditions or numbered positions
+
+```text
+repeat each place from 1 to 3
+    show place
+end repeat
+
+repeat each place from 5 down to 1 by 2
+    show place
+end repeat
+
+set ready to no
+repeat while ready is no
+    set ready to yes
+end repeat
+repeat until ready is yes
+    show "Runs once"
+end repeat
+```
+
+`repeat while` checks first; `repeat until` checks after the body. `break` leaves the nearest loop and `continue` skips the rest of its current round. The item in a for-each or numeric range belongs only to that loop. Endpoints are whole and inclusive; steps are positive whole numbers. Do not change a list while iterating it. Older `count from ... as ...` loops still run, but use `repeat each` for new scripts.
 
 ## Work with text
 
@@ -112,11 +173,11 @@ For editor or agent tooling, `vilok diagnostics hello.vilok` prints one JSON
 diagnostic result with a line number and source excerpt. A valid program prints
 `{"diagnostics":[],"passed":true}`.
 
-This preview supports only the commands above. Names use lowercase English letters with `_` only between letters; the named words (`set`, `to`, `is`, `show`, `ask`, `for`, `text`, `number`, `as`, `if`, `otherwise`, `end`, `repeat`, `times`, `try`, `fail`, `contains`, `starts`, `ends`, `uppercase`, `lowercase`, `trimmed`, `every`, `split`, `spaces`, `joined`, `letter`, `letters`, `through`, `not`, `more`, `less`, `than`, `at`, `least`, `most`, `and`, `or`, `with`, `note`) are reserved. Text fits on one line without double quotes inside it. A program can nest 32 blocks and 32 brackets and run up to one million steps.
+The approved commands above are the core; [additional executable proposals](feature-inventory.md) are not yet settled. Names use lowercase English letters with `_` only between letters; the named words (`set`, `to`, `is`, `show`, `ask`, `for`, `text`, `number`, `as`, `if`, `otherwise`, `end`, `repeat`, `times`, `try`, `fail`, `contains`, `starts`, `ends`, `uppercase`, `lowercase`, `trimmed`, `every`, `split`, `spaces`, `joined`, `letter`, `letters`, `through`, `not`, `more`, `less`, `than`, `at`, `least`, `most`, `and`, `or`, `with`, `note`) are reserved. Text fits on one line without double quotes inside it. A program can nest 32 blocks and 32 brackets and run up to one million steps.
 
-## Candidate control and membership syntax
+## Numeric range and candidate membership syntax
 
-The following executable syntax is a proposal waiting for maintainer approval:
+The range and loop-control forms below are approved. The separate membership check remains a proposal:
 
 ```text
 repeat each place from 1 to 5
@@ -138,11 +199,11 @@ end if
 Ranges count upward by default and accept `down to` or a positive `by` step.
 `continue` skips the rest of the current loop round. `break` leaves the nearest
 loop. Both are errors outside a loop. See
-[the implementation candidate](design/control-and-membership.md).
+[range and membership details](design/control-and-membership.md).
 
 ## Candidate list processing
 
-The following derived-list forms are executable proposals, not approved syntax:
+The following examples mix approved sublists/filter with other executable but unapproved proposals (see the [feature inventory](feature-inventory.md)):
 
 ```text
 set prices to list of 12.5, 30, 8.25
@@ -171,7 +232,7 @@ last item reports a clear error; its sum is 0, and its minimum, maximum and
 average report empty-list errors. Text and numeric kinds cannot be mixed. See
 [the list-processing candidate](design/data-processing.md).
 
-## Candidate repeat-while, constants and task composition
+## Approved repeat-while, constants and task composition
 
 ```text
 keep limit to 5
@@ -187,7 +248,7 @@ checks a full comparison or yes/no value before each round. `break` and
 `continue` keep their nearest-loop behavior. See
 [the control composition candidate](design/control-composition.md).
 
-As another candidate, `repeat until` runs the body, then checks a full
+`repeat until` runs the body, then checks a full
 comparison or yes/no value:
 
 ```text
@@ -227,7 +288,7 @@ end if
 `between` includes both limits. `is empty` and `is not empty` currently work
 on text.
 
-A candidate range-wording slice also reads naturally:
+The older range spelling remains available for existing scripts; prefer `repeat each` in new code:
 
 ```text
 count from 1 to 10 as place
@@ -239,8 +300,7 @@ count from 10 to 1 by 2 as place
 end count
 ```
 
-Inside candidate ranges, `stop repeating` leaves the loop and `skip this item`
-continues at the next item. `break` and `continue` remain available aliases.
+The implemented compatibility aliases `stop repeating` and `skip this item` remain accepted; use the approved `break` and `continue` forms for new scripts.
 
 Candidate list insertion, clearing and natural membership can be combined:
 
@@ -277,7 +337,7 @@ show before "-" in "Ada-Lovelace"
 show after "-" in "Ada-Lovelace"
 ```
 
-Candidate list transformation with typed tasks:
+Approved list transformation with typed tasks:
 
 ```text
 set doubled to map numbers using double
