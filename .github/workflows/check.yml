@@ -24,6 +24,8 @@ jobs:
         run: cargo test --locked --features candidate-big-decimal --test big_decimal_source
       - name: Exercise opt-in fixed-collection CLI and bounds
         run: cargo test --locked --features candidate-fixed-collections --test fixed_collections_source
+      - name: Exercise opt-in queue source preview
+        run: cargo test --locked --features candidate-queues --test queue_source
       - name: Check all opt-in source features together
         run: cargo test --locked --all-features
       - run: cargo clippy --locked --all-features --all-targets -- -D warnings

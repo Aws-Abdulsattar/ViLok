@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod decimal {
+    pub use vilok::decimal::Decimal;
+}
+
 #[path = "../src/queue_prototype.rs"]
 mod queue_prototype;
 
@@ -89,4 +93,36 @@ fn utf8_budget_is_atomic_and_released_on_removal() {
     q.enqueue(text("é"), None).unwrap();
     assert_eq!(q.dequeue(), Ok(text("a")));
     assert_eq!(q.dequeue(), Ok(text("é")));
+}
+
+#[test]
+fn accounting_tokens_follow_priority_order_and_preflight_is_read_only() {
+    let mut q = Queue::with_token(Mode::Priority, Kind::Number, 2, 0);
+    assert!(q.is_empty());
+    q.enqueue_owned(
+        Value::Number(Decimal::from(1)),
+        Some(Decimal::from(1)),
+        "first",
+    )
+    .unwrap();
+    q.enqueue_owned(
+        Value::Number(Decimal::from(2)),
+        Some(Decimal::from(2)),
+        "second",
+    )
+    .unwrap();
+    assert_eq!(q.len(), 2);
+    assert_eq!(q.front(), Some(&Value::Number(Decimal::from(2))));
+    assert_eq!(
+        q.preflight(Kind::Number, 0, Some(Decimal::from(3))),
+        Err(Error::Full)
+    );
+    assert_eq!(
+        q.dequeue_owned(),
+        Ok((Value::Number(Decimal::from(2)), "second"))
+    );
+    assert_eq!(
+        q.dequeue_owned(),
+        Ok((Value::Number(Decimal::from(1)), "first"))
+    );
 }
