@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::enum_variant_names)]
 pub enum DiagnosticCode {
     TrcOk,
     TrcValueRedacted,

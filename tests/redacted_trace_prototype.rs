@@ -29,6 +29,7 @@ fn default_trace_omits_sensitive_text_and_preserves_result() {
     let res_opt_in = run_synthetic_sum(&[10, 20, 12], SYNTHETIC_SECRET, &mut trace_opt_in).unwrap();
 
     assert_eq!(res_default, 42);
+    assert!(trace_default.total_bytes() > 0);
     assert_eq!(res_default, res_opt_in);
 
     for ev in trace_default.events() {
