@@ -1,4 +1,20 @@
-﻿[
+[
+  {
+    "name": "candidate_decimal_statistics",
+    "mode": "run",
+    "source": "set data to list of -2, 4, 4, -2\nshow median of data\nshow percentile 75 of data\nshow spread of data\nshow modes of data\nshow data",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": ["1\n4\n6\n-2, 4\n-2, 4, 4, -2"]
+  },
+  {
+    "name": "reject_nonnumeric_statistics_before_running",
+    "mode": "check",
+    "source": "set data to list of \"red\", \"blue\"\nshow median of data",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": ["only on numeric lists", "No steps ran"]
+  },
   {
     "name": "exact_decimal_basic",
     "mode": "run",
@@ -48,9 +64,17 @@
     "expected_contains": ["8"]
   },
   {
+    "name": "reject_symbolic_ordering",
+    "mode": "check",
+    "source": "set score to 85\nif score >= 50\n    show score\nend if",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": ["Use words to compare", "No steps ran"]
+  },
+  {
     "name": "nested_conditionals",
     "mode": "run",
-    "source": "set score to 85\nif score >= 50\n    if score >= 80\n        show \"grade A\"\n    otherwise\n        show \"grade B\"\n    end if\notherwise\n    show \"retry\"\nend if",
+    "source": "set score to 85\nif score is at least 50\n    if score is at least 80\n        show \"grade A\"\n    otherwise\n        show \"grade B\"\n    end if\notherwise\n    show \"retry\"\nend if",
     "stdin": "",
     "expected_ok": true,
     "expected_contains": ["grade A"]

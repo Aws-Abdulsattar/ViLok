@@ -1,20 +1,13 @@
-﻿# Native CLI vs WASM Playground Parity Testing
+# Native CLI and browser playground parity
 
-This suite verifies that the same deterministic ViLok programs behave consistently across the native CLI (ilok) and the actual WASM playground worker (ilok-web via Playwright).
+Run `cargo build --locked`, then `cargo run --locked --bin vilok-web -- website-build`. With Python Playwright and Chrome installed, run:
 
-## Files
-- 	ests/parity/fixtures.json: 14 deterministic fixtures covering exact decimals, Unicode literals, HTML escaping, bounded lists, loops (continue/reak), nested conditionals, records, 	ry recovery, stdin answers, check-only cases, and ordinary invalid inputs.
-- scripts/check-parity.py: Runs every fixture through both backends, compares semantic success/failure and expected output substrings, and exits non-zero with a JSON mismatch report (ixture, expected, 
-ative, wasm) on any mismatch.
+```sh
+python scripts/check-parity.py
+```
 
-## Intentional Host Presentation Differences
-- The WASM playground terminal appends UI status banners (e.g., Program finished.) and escapes HTML text in the DOM, whereas the native CLI prints plain stdout/stderr with process exit codes.
-- Check-only mode ignores stdin on both backends and reports Check passed. No steps ran..
+The runner opens its own headless browser session and starts a temporary local server. It runs the same [fixtures](../tests/parity/fixtures.json) in the native CLI and the WebAssembly playground worker. The runner compares success or failure and expected output fragments. The playground can add status banners; its entire terminal is not expected to equal raw CLI stdout.
 
-## How to Run Locally
-1. Build the native CLI and web server:
-       cargo build
-2. Run normal Rust unit tests separately:
-       cargo test
-3. Run the native vs WASM browser parity verification (requires Python Playwright and Chrome):
-       python scripts/check-parity.py
+Fixtures cover exact decimals, Unicode text, lists, records, loops, nested word comparisons, stdin, failure recovery, static errors and both check-only and run modes. Candidate statistics check nearest ranks, median, spread, mode ties, preservation of old list order and nonnumeric input rejected before execution. An additional negative case keeps symbolic `>=` invalid; the valid nested conditional uses `is at least`.
+
+The runner prints fixture names and both host outputs on a mismatch and exits nonzero. Run the ordinary Rust test suite separately. A green parity run does not by itself approve candidate syntax or publish a website.
