@@ -1,0 +1,21 @@
+note Requires all three candidate features; vocabulary is still provisional.
+set scores to list of 4, 6, 8
+set total to 0
+for each score in scores
+    set total to total + score
+end for
+set middle to median of scores
+set tree to nested numbers depth 2 from ((total, middle), (), (7))
+set selected to leaf at 1, 2 of tree
+set cells to array of 2 numbers filled with 0
+replace item 1 of cells with selected
+set grid to matrix of 1 rows and 2 columns filled with 0
+set cell 1, 2 of grid to item 1 of cells
+set amount to big decimal (text from total)
+set unit to big decimal (text from (cell 1, 2 of grid))
+set ratio to divide amount by unit to 40 decimal places
+show ratio
+show length of tree
+show leaf at 3, 1 of tree
+set fraction to big decimal "0.000000000000000000001"
+show amount + fraction

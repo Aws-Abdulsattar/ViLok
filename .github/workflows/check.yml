@@ -20,8 +20,13 @@ jobs:
       - run: cargo test --locked
       - name: Exercise independently gated immutable nested source values
         run: cargo test --locked --features candidate-nested-collections --test nested_collections_source
+      - name: Verify opt-in BigDecimal source candidate
+        run: cargo test --locked --features candidate-big-decimal --test big_decimal_source
       - name: Exercise opt-in fixed-collection CLI and bounds
         run: cargo test --locked --features candidate-fixed-collections --test fixed_collections_source
+      - name: Check all opt-in source features together
+        run: cargo test --locked --all-features
+      - run: cargo clippy --locked --all-features --all-targets -- -D warnings
       - run: cargo fmt --manifest-path proofs/read-only-capability/Cargo.toml --check
       - run: cargo clippy --manifest-path proofs/read-only-capability/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path proofs/read-only-capability/Cargo.toml --locked

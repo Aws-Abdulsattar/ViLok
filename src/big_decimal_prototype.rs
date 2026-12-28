@@ -1,5 +1,5 @@
 //! Bounded exact base-ten arithmetic for a candidate BigDecimal type.
-//! Isolated from the interpreter; no dependencies, I/O or unsafe code.
+//! No dependencies, I/O or unsafe code. Shared by the opt-in source candidate.
 
 use std::{cmp::Ordering, fmt};
 
@@ -214,26 +214,51 @@ impl BigDecimal {
         Self::make(negative, digits, fraction.len(), limits)
     }
 
+    /// Length of canonical ASCII display, without formatting or allocating.
+    pub fn rendered_bytes(&self) -> usize {
+        let unsigned = if self.scale == 0 {
+            self.digits.len()
+        } else if self.scale >= self.digits.len() {
+            self.scale + 2
+        } else {
+            self.digits.len() + 1
+        };
+        unsigned + usize::from(self.negative)
+    }
+
+    /// Conservative checked work estimates used both for individual operations
+    /// and by the interpreter's cumulative budget. Computing a quote allocates nothing.
+    pub fn aligned_work(&self, other: &Self) -> Option<usize> {
+        let scale = self.scale.max(other.scale);
+        let a = self.digits.len().checked_add(scale - self.scale)?;
+        let b = other.digits.len().checked_add(scale - other.scale)?;
+        a.checked_add(b)?.checked_mul(4)?.checked_add(4)
+    }
+    pub fn multiplication_work(&self, other: &Self) -> Option<usize> {
+        let a = self.digits.len();
+        let b = other.digits.len();
+        a.checked_mul(b)?.checked_add(a)?.checked_add(b)
+    }
+    pub fn division_work(&self, other: &Self, places: usize) -> Option<usize> {
+        let target = other.scale.checked_add(places)?;
+        let a = self
+            .digits
+            .len()
+            .checked_add(target.saturating_sub(self.scale))?;
+        let b = other
+            .digits
+            .len()
+            .checked_add(self.scale.saturating_sub(target))?;
+        a.checked_add(1)?
+            .checked_mul(b.checked_add(1)?)?
+            .checked_mul(32)
+    }
+
     fn aligned(&self, other: &Self, limits: Limits) -> Result<(Vec<u8>, Vec<u8>, usize), Error> {
         self.check(limits)?;
         other.check(limits)?;
         let scale = self.scale.max(other.scale);
-        let alen = self
-            .digits
-            .len()
-            .checked_add(scale - self.scale)
-            .ok_or(Error::WorkLimit)?;
-        let blen = other
-            .digits
-            .len()
-            .checked_add(scale - other.scale)
-            .ok_or(Error::WorkLimit)?;
-        charge(
-            limits,
-            alen.checked_add(blen)
-                .and_then(|n| n.checked_mul(4))
-                .and_then(|n| n.checked_add(4)),
-        )?;
+        charge(limits, self.aligned_work(other))?;
         Ok((
             padded(&self.digits, scale - self.scale, limits)?,
             padded(&other.digits, scale - other.scale, limits)?,
@@ -281,13 +306,7 @@ impl BigDecimal {
             .len()
             .checked_add(other.digits.len())
             .ok_or(Error::WorkLimit)?;
-        charge(
-            limits,
-            self.digits
-                .len()
-                .checked_mul(other.digits.len())
-                .and_then(|n| n.checked_add(len)),
-        )?;
+        charge(limits, self.multiplication_work(other))?;
         let scale = self
             .scale
             .checked_add(other.scale)
@@ -317,16 +336,9 @@ impl BigDecimal {
         let target = other.scale.checked_add(places).ok_or(Error::WorkLimit)?;
         let nz = target.saturating_sub(self.scale);
         let dz = self.scale.saturating_sub(target);
-        let nlen = self.digits.len().checked_add(nz).ok_or(Error::WorkLimit)?;
-        let dlen = other.digits.len().checked_add(dz).ok_or(Error::WorkLimit)?;
         // Long division subtracts at most nine times for each quotient digit.
         // Charge a conservative bound before creating padded operands.
-        charge(
-            limits,
-            nlen.checked_add(1)
-                .and_then(|n| dlen.checked_add(1).and_then(|d| n.checked_mul(d)))
-                .and_then(|n| n.checked_mul(32)),
-        )?;
+        charge(limits, self.division_work(other, places))?;
         let numerator = padded(&self.digits, nz, limits)?;
         let denominator = padded(&other.digits, dz, limits)?;
         let mut remainder = vec![0];

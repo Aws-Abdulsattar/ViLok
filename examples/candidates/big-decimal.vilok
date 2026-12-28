@@ -1,0 +1,6 @@
+set amount to big decimal "123456789012345678901234567890.123456789012345678901"
+set increment to big decimal "0.000000000000000000001"
+show amount + increment
+set one to big decimal "1"
+set three to big decimal "3"
+show divide one by three to 40 decimal places

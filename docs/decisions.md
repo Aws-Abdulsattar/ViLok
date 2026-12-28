@@ -108,7 +108,7 @@ show moved
 - Date: 2026-12-26
 - Decision: Use comma-separated literals (`set fruits to list of "apple", "banana"`), `length of fruits`, one-based `item 1 of fruits`, `add "orange" to fruits`, `remove item 2 from fruits`, and `replace item 1 of fruits with "pear"`. Lists hold one kind of scalar value, cannot contain other lists, preserve insertion order and allow duplicates. An invalid index reports an error; it never wraps. A list variable cannot be copied to another name.
 - Why: This exposes the existing bounded list foundation through ordinary source while keeping indexing consistent and list updates predictable.
-- What was ruled out: The earlier `an empty list` / `count of` / remove-by-value wording is not part of this slice. Empty-list construction, insertion, iteration, list equality and mutable aliasing remain undecided and unavailable.
+- What was ruled out: The earlier `an empty list` / `count of` / remove-by-value wording is not part of this slice. At that date, empty-list construction, insertion, iteration, list equality and mutable aliasing remained undecided. Iteration was approved in the 2026-12-29 core decision; the remaining choices are separate.
 
 ### File access
 
@@ -145,27 +145,31 @@ show moved
 - Why: This settles the version of the original GPL choice and distinguishes ViLok from the programs people create with it.
 - Implementation: The [license text](../LICENSE) and Cargo package metadata record this choice. Verify that release packages carry the license before distribution.
 
+### Core grammar
+
+- Date: 2026-12-29
+- Decision: Sajid explicitly approved all eight rows in the [original core grammar decision table](https://github.com/sazid63/ViLok/blob/878c5a42f261d1f5f410a432526a4aee6caa4217/docs/design/core-candidates.md):
+  1. Typed tasks and procedures: `task double using amount as number` ... `give back amount * 2` ... `end task`; `set price to double using 3`; no-result `do reset_total`. Private frames; check arguments before execution; no recursive or cyclic calls and no mutable references.
+  2. Typed bindings: `set price as number to 2.50` and immutable `keep label as text to "ok"`. Retain inference for ordinary `set`; annotations check, never convert. One public number kind, with existing rounding.
+  3. Fixed records: `set item_info to record` ... `price: 2.50` ... `end record`; `price of item_info`; `set price of item_info to 3`. Named fields retain their kinds; dictionaries are separate. Contextual statistics names remain usable as record fields.
+  4. Collection iteration: `for each score in scores` ... `end for`; loop-local item, stable input; `break` and `continue` affect the nearest loop.
+  5. Numeric iteration: `repeat each place from 1 to 3` ... `end repeat`. Closed whole endpoints; `down to` descends and optional `by` sets a positive whole step. Existing `count from ... as ...` / `end count` syntax remains accepted for compatibility, not a second recommended spelling.
+  6. Conditional repetition: `repeat while ready is yes` checks before the body; `repeat until ready is yes` checks after it. Existing `repeat N times` stays.
+  7. List processing: `map scores using double`, `filter scores using passing`, `items 2 through 4 of scores`; preserve order, one-based positions and element kinds including empty output. A mapper returns the same element kind; a filter returns yes/no.
+  8. Numeric statistics: `median of scores`, `percentile 90 of scores`, `spread of scores`, `modes of scores`. Nearest-rank percentiles, spread is maximum minus minimum, all tied modes in numeric order; no new globally reserved names. See [numeric statistics](stats-library.md).
+- Why: These choices compose into readable, typed scripts using the existing shared interpreter and bounded resource accounting.
+- What was ruled out: Implicit conversion, mutable aliases, recursion, first-class iterators, nested lists, arbitrary-precision migration, new general yes/no expression rules and generic signatures are not authorized by this decision. Other unapproved syntax remains provisional. No change to release version or host permissions.
+
 ## Open questions
 
-- Whether to approve candidate repeat-while, immutable `keep` constants,
-  composed acyclic task calls and no-result `do` procedures. The
-  implementation is documented in
-  [control composition](design/control-composition.md); recursion and cyclic
-  calls remain rejected.
-- Whether to approve candidate list-derived expressions and collection task
-  inputs from `docs/design/data-processing.md`. A candidate optional-value
-  representation, list-of-record kind and module model remain proposals.
-- Whether to approve numeric ranges, `break`, `continue` and `value is in
-  collection` wording and scope. A candidate implementation is documented in
-  [control and membership](design/control-and-membership.md); it is not an
-  approved language rule.
+- Additional list-derived operations and task collection signatures not covered by the core decision remain proposals, as do optional values, list-of-record kinds and modules.
+- Collection membership (`value is in collection`) is implemented but still awaits approval.
 - The full list of commands in version 1. A draft exists and is waiting for Sajid's approval: https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq
-- Whether to approve the draft list-loop syntax, scope and mutation rules in [bounded-lists.md](design/bounded-lists.md#draft-for-each-source-proposal). The implementation remains a proposal until Sajid decides.
 - The remaining permission details include saved grants, deletion recovery, websites and secrets.
 - How a program describes a window and its buttons. A draft exists and is waiting for Sajid's approval.
-- The remaining list iteration and empty-list choices and questions 13–15 in [decisions needed](design/decisions-needed.md) are unresolved.
-- Record construction, field access and mutation syntax are proposed in [bounded-records.md](design/bounded-records.md); the field-first `field of record` wording and fixed-schema rules need approval.
-- Task semantics remain proposals. Open choices, including recursion, input mutability, returns, type checking and host-selected depth/work limits, are tracked in [program structure](design/program-structure.md#experimental-rust-foundation-not-language-behavior). The experimental Rust call-frame API and [static semantic checker](design/static-semantic-checker.md) are not approved language decisions.
+- The remaining explicit empty-list choices and questions 13–15 in [decisions needed](design/decisions-needed.md) are unresolved.
+- Dynamic records, record schema declarations, equality, and other record operations beyond the approved fixed-record slice remain proposals.
+- Task features outside the approved slice, including generic signatures, named inputs and further collection inputs/outputs, remain proposals. The experimental Rust call-frame API and [static semantic checker](design/static-semantic-checker.md) are not approved language decisions.
 
 ## Weak spots to watch
 

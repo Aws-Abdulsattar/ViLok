@@ -1,9 +1,6 @@
 # Bounded records: API, options and open choices
 
-**Status: draft source integration; syntax and semantics still need approval.**
-This branch connects the module in [`src/record.rs`](../../src/record.rs) to
-the parser, checker and normal runner with one proposed syntax. It is kept out
-of the approved guide/specification until Sajid decides the open questions.
+**Status:** Fixed record construction, field-first reads and type-preserving updates were approved on 2026-12-29 in [the core decision](../decisions.md#core-grammar). This RFC retains the historical design alternatives, not approval of flexible record APIs, nesting or other proposed operations.
 
 This branch is separate from the OpenCode structured-failure work and PR #42,
 which adds the experimental bounded task foundation. It does not edit task

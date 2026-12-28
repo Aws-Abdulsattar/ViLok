@@ -8,6 +8,8 @@ license = "GPL-3.0-or-later"
 [dependencies]
 
 [features]
+# Proposed high-precision numeric syntax; disabled in all default builds.
+candidate-big-decimal = []
 # Proposed fixed-shape source syntax; disabled in all default builds.
 candidate-fixed-collections = []
 candidate-nested-collections = []

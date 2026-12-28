@@ -118,3 +118,29 @@ mod candidate {
         assert!(run(&source).unwrap_err().contains("steps"));
     }
 }
+
+#[cfg(all(
+    feature = "candidate-nested-collections",
+    feature = "candidate-fixed-collections",
+    feature = "candidate-big-decimal"
+))]
+#[test]
+fn approved_core_and_all_three_source_candidates_interoperate() {
+    let source = include_str!("../examples/candidates/combined-source-preview.vilok");
+    let expected = b"3\n3\n7\n18.000000000000000000001\n";
+    let mut output = Vec::new();
+    vilok::engine::check(source)
+        .unwrap()
+        .run(&mut &b""[..], &mut output)
+        .unwrap();
+    assert_eq!(output, expected);
+    let play = vilok::web::play::run(source, "", 4096);
+    assert!(play.ok, "{}", play.message);
+    assert_eq!(&play.output, expected);
+    let cli = Command::new(env!("CARGO_BIN_EXE_vilok"))
+        .args(["run", "examples/candidates/combined-source-preview.vilok"])
+        .output()
+        .unwrap();
+    assert!(cli.status.success(), "{:?}", cli.stderr);
+    assert_eq!(&cli.stdout, expected);
+}

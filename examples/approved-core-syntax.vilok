@@ -1,0 +1,64 @@
+note Approved core grammar, with the older numeric-loop alias.
+keep label as text to "ok"
+set price as number to 2.50
+show label
+show price
+set scores to list of 4, 6, 9
+set doubled to map scores using double
+set passed to filter doubled using passing
+set total as number to 0
+for each score in passed
+    set total to total + score
+end for
+set item_info to record
+    price: 2.50
+    amount: 0
+end record
+set amount of item_info to total
+show amount of item_info
+show median of scores
+show percentile 90 of scores
+show spread of scores
+show modes of scores
+do announce
+
+show items 2 through 3 of scores
+repeat each place from 1 to 3
+    show place
+end repeat
+
+repeat each place from 5 down to 1 by 2
+    show place
+end repeat
+
+set ready to no
+repeat while ready is no
+    set ready to yes
+end repeat
+repeat until ready is yes
+    show "Runs once"
+end repeat
+count from 3 to 1 by 2 as old_place
+    show old_place
+end count
+repeat each place from 1 to 5
+    if place is 2
+        continue
+    end if
+    if place is 4
+        break
+    end if
+    show place
+end repeat
+
+task double using amount as number
+    give back amount * 2
+end task
+
+task passing using score as number
+    give back score is at least 12
+end task
+
+task announce
+    show "Done"
+end task

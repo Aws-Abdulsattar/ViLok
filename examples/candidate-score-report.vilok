@@ -1,0 +1,28 @@
+note Approved core working together: make a summary from three scores.
+set scores to list of 4, 6, 9
+set adjusted to map scores using add_one
+set passing_scores to filter adjusted using passes
+set total as number to 0
+for each score in passing_scores
+    set total to total + score
+end for
+set summary to record
+    label: "Passing scores"
+    count_value: 0
+    midpoint: 0
+end record
+set count_value of summary to length of passing_scores
+set midpoint of summary to median of passing_scores
+show label of summary
+show "Count:" with count_value of summary
+show "Total:" with total
+show "Median:" with midpoint of summary
+show "Original:" with scores
+
+task add_one using score as number
+    give back score + 1
+end task
+
+task passes using score as number
+    give back score is at least 7
+end task

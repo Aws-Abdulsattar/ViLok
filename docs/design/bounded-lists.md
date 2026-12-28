@@ -145,16 +145,11 @@ These numbers are printed by the ignored test `allocator_and_layout_assertions` 
 
 ## Remaining design questions
 
-The initial syntax and rules are decided. Still open: a source form for empty
-lists; `for each` wording, variable scope and mutation behavior; list equality;
-and whether the provisional list/run caps should change. Empty-list creation
-and list comparison are unavailable. Iteration exists only as the unapproved
-draft below.
+The initial syntax and rules are decided. Still open: an explicit source form for empty lists, list equality and whether the provisional list/run caps should change. The for-each syntax, scope and stable source rule were approved on 2026-12-29.
 
 ### Draft `for each` source proposal
 
-This syntax is implemented on a draft branch for maintainer review. It is not
-part of the approved language or the one-page guide:
+This source syntax was approved in [the core decision](../decisions.md#core-grammar):
 
 ```text
 for each score in scores
@@ -162,7 +157,7 @@ for each score in scores
 end for
 ```
 
-The draft checker and runner use these proposed rules:
+The checker and runner use the approved rules:
 
 - Visit the existing list's items in insertion order. If earlier commands
   have removed every item, the loop runs zero times.
@@ -180,8 +175,8 @@ The main alternative is snapshot iteration, which would allow changing the
 source list but would copy its items and require a separate memory-accounting
 rule. Another scope choice is to let the item name reuse an existing variable,
 which would require deciding whether its previous value is restored or left
-as the final item. The spelling, item-name scope, and mutation rule remain
-open; this implementation is a proposal, not a decision.
+as the final item. The spelling, item-name scope, and mutation rule are now
+approved. The alternatives are historical design notes.
 
 ## Runnable beginner example
 
@@ -237,9 +232,9 @@ end for
 | Parser and check-time type validation for the approved syntax | yes | `src/engine/parser.rs` |
 | Runner, terminal and WebAssembly exposure | yes, through the shared interpreter | `src/engine.rs`, `src/wasm.rs` |
 | Runnable example and guide | yes | `examples/list-basics.vilok`, `docs/guide.md` |
-| Candidate `for each name in list` parser, checker and runner | yes, on a draft branch; not approved | `src/engine/parser.rs`, `src/engine.rs` |
+| `for each name in list` parser, checker and runner | implemented and approved | `src/engine/parser.rs`, `src/engine.rs` |
 | Candidate typed empty-list syntax | yes, in an isolated implementation; not approved | `set totals to an empty list of numbers` |
-| Approved list iteration and empty-list syntax | no, awaiting a separate decision | — |
+| Explicit empty-list syntax | awaiting a separate decision | — |
 | List/run caps | current bounded-core defaults; still provisional | `src/list.rs` |
 
 ## Core verification record
@@ -290,7 +285,7 @@ Windows was verified locally. macOS and Linux were not run locally and rely on t
 
 ## Limitations and risks
 
-- The active source slice exposes literals, length, one-based lookup, append, indexed removal and indexed replacement. Empty-list construction, list insertion, equality and iteration remain unexposed.
+- The approved source slice exposes literals, length, one-based lookup, append, indexed removal and replacement, stable for-each iteration, map/filter and sublists. Explicit empty-list syntax and equality are not approved.
 - The list and run caps, the core's whole-number-versus-decimal kinds, text display and exact error wording remain provisional. The source-level list syntax and its one-kind, one-based behavior are approved.
 - The live counters are shared through an `Rc<RefCell>` handle, which keeps the module single-threaded by construction; a multi-threaded host would need a different shared counter before any wiring.
 - The 2,000- and 4,000-step seeded property tests are deterministic and fast but not long-running fuzzing; the caps and counters deserve fuzz coverage once the module is wired.
