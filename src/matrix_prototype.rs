@@ -157,7 +157,11 @@ impl Matrix {
     }
 }
 
-fn checked_dimensions(rows: usize, columns: usize, limits: MatrixLimits) -> Result<usize, String> {
+pub(crate) fn checked_dimensions(
+    rows: usize,
+    columns: usize,
+    limits: MatrixLimits,
+) -> Result<usize, String> {
     if rows == 0 {
         return Err("matrix row count cannot be zero".to_string());
     }
