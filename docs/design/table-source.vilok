@@ -1,0 +1,16 @@
+set expenses to table
+    column item as text
+    column amount as number
+    column paid as boolean
+end table
+add row "Coffee", 250, yes to expenses
+add row "Tea", 120.50, no to expenses
+set total to cell amount of row 1 of expenses
+show total
+set cell amount of row 1 of expenses to 250.25
+show cell amount of row 1 of expenses
+show cell paid of row 2 of expenses
+show rows of expenses
+remove row 1 from expenses
+show cell item of row 1 of expenses
+show rows of expenses

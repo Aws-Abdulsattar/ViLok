@@ -1,0 +1,400 @@
+//! Source adapter for Lillhoss134's bounded typed table model (#236).
+//! Keep the model and its CSV consumers intact; charge its validation work
+//! before calls and retain per-row/schema resource reservations.
+use super::*;
+use crate::list::StorageClaim;
+use crate::table_prototype as model;
+
+#[derive(Debug)]
+pub(super) struct Table {
+    model: model::Table,
+    _schema_claim: StorageClaim,
+    rows: Vec<(StorageClaim, usize)>,
+    bytes: usize,
+    limits: model::TableBudget,
+}
+
+pub(super) fn lookup<'v>(values: &'v Values<'_>, name: &str) -> Result<&'v RefCell<Table>, Fault> {
+    match values.get(name) {
+        Some(Value::Table(table)) => Ok(table),
+        _ => Err("Expected a typed table.".into()),
+    }
+}
+
+fn column_kind(kind: Kind) -> Result<model::ColumnKind, Fault> {
+    match kind {
+        Kind::Text => Ok(model::ColumnKind::Text),
+        Kind::Number => Ok(model::ColumnKind::Number),
+        Kind::Boolean => Ok(model::ColumnKind::Flag),
+        _ => Err("A table column holds one scalar kind.".into()),
+    }
+}
+
+fn cell_bytes(cell: &model::Cell) -> usize {
+    match cell {
+        model::Cell::Text(text) | model::Cell::Number(text) => text.len(),
+        model::Cell::Flag(_) => 1,
+    }
+}
+fn scalar_bytes(value: &Value) -> Result<usize, Fault> {
+    match value {
+        Value::Text(text) => Ok(text.len()),
+        Value::Number(number) => Ok(number.to_string().len()),
+        Value::Boolean(_) => Ok(1),
+        _ => Err("A table cell holds one scalar value.".into()),
+    }
+}
+
+fn own_text(text: &str) -> Result<String, Fault> {
+    let mut owned = String::new();
+    owned
+        .try_reserve_exact(text.len())
+        .map_err(|_| Fault::from("Could not reserve table text."))?;
+    owned.push_str(text);
+    Ok(owned)
+}
+fn cell(value: Value) -> Result<model::Cell, Fault> {
+    match value {
+        Value::Text(text) => Ok(model::Cell::Text(own_text(&text)?)),
+        Value::Number(number) => Ok(model::Cell::Number(number.to_string())),
+        Value::Boolean(value) => Ok(model::Cell::Flag(value)),
+        _ => Err("A table holds only scalar values.".into()),
+    }
+}
+
+fn charge(budget: &RunBudget, steps: usize) -> Result<(), Fault> {
+    budget.charge_steps(steps).map_err(|e| e.to_string().into())
+}
+
+impl Table {
+    pub fn new(columns: &[(&str, Kind)], budget: &RunBudget) -> Result<Self, Fault> {
+        Self::with_limits(columns, budget, model::TableBudget::default())
+    }
+
+    fn with_limits(
+        columns: &[(&str, Kind)],
+        budget: &RunBudget,
+        limits: model::TableBudget,
+    ) -> Result<Self, Fault> {
+        if columns.is_empty() || columns.len() > limits.max_columns {
+            return Err("The table needs at least one column within its column limit.".into());
+        }
+        let bytes = columns
+            .iter()
+            .try_fold(0usize, |sum, (name, _)| sum.checked_add(name.len()))
+            .filter(|&n| n <= limits.max_bytes)
+            .ok_or_else(|| Fault::from("The table reached its schema byte limit."))?;
+        charge(
+            budget,
+            bytes
+                .saturating_add(columns.len())
+                .saturating_mul(columns.len()),
+        )?;
+        let schema_claim = budget
+            .claim_storage(columns.len(), bytes)
+            .map_err(|e| e.to_string())?;
+        let mut schema = Vec::new();
+        schema
+            .try_reserve_exact(columns.len())
+            .map_err(|_| Fault::from("Could not reserve the table schema."))?;
+        for (name, kind) in columns {
+            schema.push(model::Column {
+                name: own_text(name)?,
+                kind: column_kind(*kind)?,
+            });
+        }
+        let model = model::Table::empty(schema, limits)
+            .map_err(|_| Fault::from("The table schema is invalid or exceeds its limit."))?;
+        Ok(Self {
+            model,
+            _schema_claim: schema_claim,
+            rows: Vec::new(),
+            bytes,
+            limits,
+        })
+    }
+
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    fn row(&self, row: Decimal) -> Result<usize, Fault> {
+        row.to_i64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|&n| n > 0 && n <= self.rows.len())
+            .ok_or_else(|| Fault::skippable("Choose a whole row number within this table."))
+    }
+
+    fn column(&self, name: &str) -> Result<usize, Fault> {
+        self.model
+            .schema()
+            .iter()
+            .position(|c| c.name == name)
+            .ok_or_else(|| Fault::from("This table has no such column."))
+    }
+
+    fn validate_cell(&self, value: &Value, index: usize) -> Result<usize, Fault> {
+        if column_kind(value.kind())? != self.model.schema()[index].kind {
+            return Err("The value must match this column's declared kind.".into());
+        }
+        let bytes = scalar_bytes(value)?;
+        if bytes > self.limits.max_cell_bytes {
+            return Err("The table reached its cell byte limit.".into());
+        }
+        Ok(bytes)
+    }
+
+    // The shared model also validates retained rows on each mutation. Charge a
+    // conservative upper bound before entering it, so repeated validation cannot
+    // bypass run work accounting. No user-selected host limits.
+    fn scan_work(&self) -> usize {
+        self.bytes.saturating_add(
+            self.model
+                .schema()
+                .len()
+                .saturating_mul(self.rows.len().saturating_add(1)),
+        )
+    }
+
+    pub fn add(&mut self, values: Vec<Value>, budget: &RunBudget) -> Result<(), Fault> {
+        if self.rows.len() >= self.limits.max_rows {
+            return Err("The table reached its row limit.".into());
+        }
+        if values.len() != self.model.schema().len() {
+            return Err("Supply one value for each table column.".into());
+        }
+        let mut bytes = 0usize;
+        for (i, value) in values.iter().enumerate() {
+            bytes = bytes
+                .checked_add(self.validate_cell(value, i)?)
+                .ok_or_else(|| Fault::from("Table row is too large."))?;
+        }
+        let next = self
+            .bytes
+            .checked_add(bytes)
+            .filter(|&n| n <= self.limits.max_bytes)
+            .ok_or_else(|| Fault::from("The table reached its stored byte limit."))?;
+        charge(
+            budget,
+            self.scan_work()
+                .saturating_add(bytes)
+                .saturating_add(values.len()),
+        )?;
+        let claim = budget
+            .claim_storage(values.len().saturating_add(1), bytes)
+            .map_err(|e| e.to_string())?;
+        let mut cells = Vec::new();
+        cells
+            .try_reserve_exact(values.len())
+            .map_err(|_| Fault::from("Could not reserve table cells."))?;
+        for value in values {
+            cells.push(cell(value)?);
+        }
+        self.rows
+            .try_reserve(1)
+            .map_err(|_| Fault::from("Could not reserve table rows."))?;
+        self.model
+            .add_row(cells, self.limits)
+            .map_err(|_| Fault::from("The checked table row could not be stored."))?;
+        self.rows.push((claim, bytes));
+        self.bytes = next;
+        Ok(())
+    }
+
+    pub fn get(&self, row: Decimal, column: &str, budget: &RunBudget) -> Result<Value, Fault> {
+        let row = self.row(row)?;
+        charge(
+            budget,
+            self.schema_claim_bytes()
+                .saturating_add(column.len())
+                .saturating_add(1),
+        )?;
+        let value = self
+            .model
+            .cell(row, column)
+            .map_err(|_| Fault::from("The checked table cell could not be read."))?;
+        charge(budget, cell_bytes(value).saturating_add(1))?;
+        match value {
+            model::Cell::Text(text) => Ok(Value::Text(Rc::from(text.as_str()))),
+            model::Cell::Number(text) => Decimal::parse(text)
+                .map(Value::Number)
+                .map_err(|_| Fault::from("The table contains an invalid Number.")),
+            model::Cell::Flag(value) => Ok(Value::Boolean(*value)),
+        }
+    }
+
+    fn schema_claim_bytes(&self) -> usize {
+        self.model
+            .schema()
+            .iter()
+            .map(|column| column.name.len())
+            .sum()
+    }
+
+    pub fn update(
+        &mut self,
+        row: Decimal,
+        column: &str,
+        value: Value,
+        budget: &RunBudget,
+    ) -> Result<(), Fault> {
+        let row = self.row(row)?;
+        let index = self.column(column)?;
+        let bytes = self.validate_cell(&value, index)?;
+        let old = cell_bytes(
+            self.model
+                .cell(row, column)
+                .map_err(|_| Fault::from("Expected a checked table cell."))?,
+        );
+        let previous = self.rows[row - 1].1;
+        let new_row = previous
+            .checked_sub(old)
+            .and_then(|n| n.checked_add(bytes))
+            .ok_or_else(|| Fault::from("Table row is too large."))?;
+        let next = self
+            .bytes
+            .checked_sub(old)
+            .and_then(|n| n.checked_add(bytes))
+            .filter(|&n| n <= self.limits.max_bytes)
+            .ok_or_else(|| Fault::from("The table reached its stored byte limit."))?;
+        charge(
+            budget,
+            self.scan_work()
+                .saturating_add(bytes)
+                .saturating_add(column.len()),
+        )?;
+        let value = cell(value)?;
+        self.rows[row - 1]
+            .0
+            .replace_text_bytes(new_row)
+            .map_err(|e| e.to_string())?;
+        if self
+            .model
+            .update_cell(row, column, value, self.limits)
+            .is_err()
+        {
+            // Model validates before changing; restoring the earlier reservation
+            // cannot exceed the unchanged run allowance.
+            self.rows[row - 1]
+                .0
+                .replace_text_bytes(previous)
+                .map_err(|e| e.to_string())?;
+            return Err("The checked table cell could not be updated.".into());
+        }
+        self.rows[row - 1].1 = new_row;
+        self.bytes = next;
+        Ok(())
+    }
+
+    pub fn remove(&mut self, row: Decimal, budget: &RunBudget) -> Result<(), Fault> {
+        let row = self.row(row)?;
+        charge(
+            budget,
+            self.rows
+                .len()
+                .saturating_sub(row)
+                .saturating_add(self.model.schema().len()),
+        )?;
+        self.model
+            .delete_row(row)
+            .map_err(|_| Fault::from("Could not remove the checked table row."))?;
+        let (reservation, bytes) = self.rows.remove(row - 1);
+        self.bytes -= bytes;
+        drop(reservation);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::list::RunLimits;
+    fn text(t: &str) -> Value {
+        Value::Text(Rc::from(t))
+    }
+    fn number(n: i64) -> Decimal {
+        Decimal::from(n)
+    }
+    #[test]
+    fn shared_claims_bounds_and_atomic_update() {
+        let budget = RunBudget::with_limits(RunLimits {
+            max_live_elements: 5,
+            max_live_text_bytes: 8,
+            max_iterations: 100,
+        });
+        let mut table = Table::new(&[("name", Kind::Text)], &budget).unwrap();
+        table.add(vec![text("xy")], &budget).unwrap();
+        assert_eq!((budget.live_elements(), budget.live_text_bytes()), (3, 6));
+        assert!(
+            table
+                .update(number(1), "name", text("longer"), &budget)
+                .is_err()
+        );
+        assert_eq!(table.get(number(1), "name", &budget).unwrap(), text("xy"));
+        table.update(number(1), "name", text("x"), &budget).unwrap();
+        table.add(vec![text("y")], &budget).unwrap();
+        assert!(table.add(vec![text("")], &budget).is_err());
+        table.remove(number(1), &budget).unwrap();
+        assert_eq!(table.get(number(1), "name", &budget).unwrap(), text("y"));
+        assert_eq!((budget.live_elements(), budget.live_text_bytes()), (3, 5));
+        drop(table);
+        assert_eq!((budget.live_elements(), budget.live_text_bytes()), (0, 0));
+    }
+
+    #[test]
+    fn aggregate_bytes_and_work_are_preflighted() {
+        let budget = RunBudget::new();
+        let limits = model::TableBudget {
+            max_rows: 3,
+            max_columns: 1,
+            max_cell_bytes: 3,
+            max_bytes: 4,
+        };
+        let mut table = Table::with_limits(&[("x", Kind::Text)], &budget, limits).unwrap();
+        table.add(vec![text("abc")], &budget).unwrap();
+        assert!(table.add(vec![text("z")], &budget).is_err());
+        assert_eq!(table.row_count(), 1);
+        assert_eq!((budget.live_elements(), budget.live_text_bytes()), (3, 4));
+        let budget = RunBudget::with_limits(RunLimits {
+            max_live_elements: 10,
+            max_live_text_bytes: 10,
+            max_iterations: 14,
+        });
+        let mut table = Table::new(&[("x", Kind::Text)], &budget).unwrap();
+        table.add(vec![text("xy")], &budget).unwrap();
+        assert!(
+            !table
+                .update(number(1), "x", text("abc"), &budget)
+                .unwrap_err()
+                .skippable
+        );
+        assert_eq!(table.get(number(1), "x", &budget).unwrap(), text("xy"));
+        assert_eq!((budget.live_elements(), budget.live_text_bytes()), (3, 3));
+    }
+
+    #[test]
+    fn independent_table_limits_and_work() {
+        let budget = RunBudget::new();
+        let limits = model::TableBudget {
+            max_rows: 1,
+            max_columns: 1,
+            max_cell_bytes: 2,
+            max_bytes: 3,
+        };
+        assert!(
+            Table::with_limits(&[("x", Kind::Text), ("y", Kind::Text)], &budget, limits).is_err()
+        );
+        let mut table = Table::with_limits(&[("x", Kind::Text)], &budget, limits).unwrap();
+        assert!(table.add(vec![text("xxx")], &budget).is_err());
+        table.add(vec![text("xy")], &budget).unwrap();
+        assert!(table.add(vec![text("")], &budget).is_err());
+        assert!(
+            table
+                .update(number(2), "x", text("z"), &budget)
+                .unwrap_err()
+                .skippable
+        );
+        table.update(number(1), "x", text("z"), &budget).unwrap();
+        assert_eq!(table.get(number(1), "x", &budget).unwrap(), text("z"));
+    }
+}

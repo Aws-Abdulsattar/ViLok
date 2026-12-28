@@ -8,6 +8,7 @@ struct Names<'a> {
     kinds: HashMap<&'a str, Kind>,
     constants: HashSet<&'a str>,
     record_fields: HashMap<&'a str, HashMap<&'a str, Kind>>,
+    table_columns: HashMap<&'a str, Vec<(&'a str, Kind)>>,
     task_names: HashSet<&'a str>,
     procedure_names: HashSet<&'a str>,
     tasks: HashMap<&'a str, TaskSignature<'a>>,
@@ -350,6 +351,9 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
             "This name might have no value here. Set it first on every path, or write the text in double quotes.".into()
         }
     })?;
+    if matches!(kind, Kind::Table) {
+        return Err("Select a table cell or row count; a table cannot be copied or passed.".into());
+    }
     if matches!(kind, Kind::Dictionary(_)) {
         return Err(
             "Read a key before using a dictionary as a value; dictionaries cannot be copied."
@@ -376,6 +380,7 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         Some(Kind::Text | Kind::Number | Kind::BigDecimal | Kind::Boolean) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
         )),
+        Some(Kind::Table) => Err("A table is not an ordinary list.".into()),
         Some(Kind::Dictionary(_)) => Err("A dictionary is not an ordinary list.".into()),
         Some(Kind::Queue(_)) => Err("A queue is not an ordinary list.".into()),
         Some(Kind::Nested(_)) => {
@@ -400,6 +405,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         Kind::Boolean => Some(ElementKind::Boolean),
         Kind::Queue(_)
         | Kind::Dictionary(_)
+        | Kind::Table
         | Kind::Nested(_)
         | Kind::Fixed(_)
         | Kind::List(_)
@@ -440,6 +446,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Nested(_) => "nested collection",
         Kind::Queue(shape) => shape.description(),
         Kind::Dictionary(_) => "a dictionary",
+        Kind::Table => "a table",
         Kind::Record => "records",
     }
 }
@@ -455,6 +462,7 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::Nested(_) => "nested collection",
         Kind::Queue(shape) => shape.description(),
         Kind::Dictionary(_) => "a dictionary",
+        Kind::Table => "a table",
         Kind::Record => "a record",
     }
 }
@@ -646,6 +654,23 @@ fn fixed_creation<'a>(
     ))
 }
 
+fn table_schema<'a, 'n>(
+    names: &'n Names<'a>,
+    table: &str,
+) -> Result<&'n [(&'a str, Kind)], String> {
+    names
+        .table_columns
+        .get(table)
+        .map(Vec::as_slice)
+        .ok_or_else(|| "Expected a table with a checked schema.".to_string())
+}
+fn table_column(names: &Names<'_>, table: &str, column: &str) -> Result<Kind, String> {
+    table_schema(names, table)?
+        .iter()
+        .find_map(|(name, kind)| (*name == column).then_some(*kind))
+        .ok_or_else(|| "This table has no such column.".to_string())
+}
+
 fn parse_sign(word: &str) -> Result<Option<Sign>, String> {
     match word {
         "+" => Ok(Some(Sign::Add)),
@@ -667,6 +692,24 @@ fn parse_collection_part<'a>(
     pos: &mut usize,
     names: &Names,
 ) -> Result<Option<(Expression<'a>, Kind)>, String> {
+    if cfg!(feature = "candidate-tables") {
+        match &parts[*pos..] {
+            ["cell", column, "of", "row", row, "of", name, ..] => {
+                let kind = table_column(names, name, column)?;
+                let row = fixed_number(row, names)?;
+                *pos += 7;
+                return Ok(Some((
+                    Expression::TableCell(name, column, Box::new(row)),
+                    kind,
+                )));
+            }
+            ["rows", "of", name, ..] if names.get(name) == Some(&Kind::Table) => {
+                *pos += 3;
+                return Ok(Some((Expression::TableRows(name), Kind::Number)));
+            }
+            _ => {}
+        }
+    }
     if NESTED_CANDIDATE {
         match &parts[*pos..] {
             ["leaf", "at", ..] => return nested_read(parts, pos, names).map(Some),
@@ -2720,6 +2763,17 @@ fn is_note_line(trimmed: &str) -> bool {
 fn keep_names_set_on_both_paths<'a>(names: &mut Names<'a>, first: &Names<'a>, second: &Names<'a>) {
     for (&name, &kind) in &first.kinds {
         if second.get(name) == Some(&kind) {
+            if kind == Kind::Table {
+                if let (Some(a), Some(b)) = (
+                    first.table_columns.get(name),
+                    second.table_columns.get(name),
+                ) && a == b
+                {
+                    names.insert(name, kind);
+                    names.table_columns.insert(name, a.clone());
+                }
+                continue;
+            }
             names.insert(name, kind);
             if kind == Kind::Record
                 && let (Some(first_fields), Some(second_fields)) = (
@@ -3335,6 +3389,103 @@ impl<'a> Parser<'a> {
     }
 
     #[inline(never)]
+    fn parse_table_action(
+        &mut self,
+        line: usize,
+        tokens: &[&'a str],
+        names: &mut Names<'a>,
+        _depth: usize,
+    ) -> Result<Action<'a>, String> {
+        use crate::table_prototype as model;
+        match tokens {
+            ["set", name, "to", "table"] => {
+                if names.contains_key(name) {
+                    return Err("Choose a fresh name for this table.".into());
+                }
+                let mut schema = Vec::new();
+                let mut bytes = 0usize;
+                loop {
+                    let Some((column_line, words)) = self.lines.next() else {
+                        self.line = line;
+                        return Err("Close this table with 'end table'.".into());
+                    };
+                    self.line = column_line;
+                    if words == ["end", "table"] { break; }
+                    let ["column", column, "as", kind] = words.as_slice() else {
+                        return Err("Write 'column item as text', or close the table with 'end table'.".into());
+                    };
+                    if !is_valid_name(column) {
+                        return Err("Use a lowercase snake_case column name.".into());
+                    }
+                    if schema.iter().any(|(name, _)| name == column) {
+                        return Err("Table column names must be unique.".into());
+                    }
+                    if schema.len() >= model::MAX_TABLE_COLUMNS {
+                        return Err("The table reached its column limit.".into());
+                    }
+                    bytes = bytes.checked_add(column.len()).filter(|&n| n <= model::MAX_TABLE_BYTES)
+                        .ok_or_else(|| "The table reached its schema byte limit.".to_string())?;
+                    let kind = match *kind {
+                        "text" => Kind::Text,
+                        "number" => Kind::Number,
+                        "boolean" => Kind::Boolean,
+                        _ => return Err("Choose text, number or boolean for a table column.".into()),
+                    };
+                    schema.push((*column, kind));
+                }
+                if schema.is_empty() {
+                    return Err("Add at least one column to this table.".into());
+                }
+                define(names, name, Kind::Table)?;
+                names.table_columns.insert(name, schema.clone());
+                Ok(Action::TableCreate(name, schema))
+            }
+            ["add", "row", parts @ .., "to", name] => {
+                let schema = table_schema(names, name)?;
+                let mut expressions = Vec::new();
+                let mut start = 0;
+                let mut depth = 0usize;
+                for end in 0..=parts.len() {
+                    if end < parts.len() {
+                        match parts[end] {
+                            "(" => depth += 1,
+                            ")" => depth = depth.saturating_sub(1),
+                            _ => {}
+                        }
+                    }
+                    if end == parts.len() || (parts[end] == "," && depth == 0) {
+                        if start == end || expressions.len() >= schema.len() {
+                            return Err("Supply exactly one value for each table column, separated by commas.".into());
+                        }
+                        let (value, kind) = expression(&parts[start..end], names)?;
+                        if kind != schema[expressions.len()].1 {
+                            return Err("A row value does not match its declared column kind.".into());
+                        }
+                        expressions.push(value);
+                        start = end + 1;
+                    }
+                }
+                if expressions.len() != schema.len() {
+                    return Err("Supply exactly one value for each table column.".into());
+                }
+                Ok(Action::TableAdd(name, expressions))
+            }
+            ["set", "cell", column, "of", "row", row, "of", name, "to", parts @ ..] => {
+                let kind = table_column(names, name, column)?;
+                let row = fixed_number(row, names)?;
+                let (value, actual) = expression(parts, names)?;
+                if actual != kind { return Err("The new value must match the table column's declared kind.".into()); }
+                Ok(Action::TableUpdate(name, column, Box::new((row, value))))
+            }
+            ["remove", "row", row, "from", name] => {
+                table_schema(names, name)?;
+                Ok(Action::TableRemove(name, fixed_number(row, names)?))
+            }
+            _ => Err("Use 'add row ... to table_name', 'set cell ... of row ... of table_name to ...' or 'remove row ... from table_name'.".into()),
+        }
+    }
+
+    #[inline(never)]
     fn parse_dictionary_action(
         &mut self,
         _line: usize,
@@ -3884,6 +4035,7 @@ impl<'a> Parser<'a> {
                     Kind::Boolean => ElementKind::Boolean,
                     Kind::Queue(_)
                     | Kind::Dictionary(_)
+                    | Kind::Table
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -3936,6 +4088,7 @@ impl<'a> Parser<'a> {
                     Kind::Boolean => ElementKind::Boolean,
                     Kind::Queue(_)
                     | Kind::Dictionary(_)
+                    | Kind::Table
                     | Kind::Nested(_)
                     | Kind::Fixed(_)
                     | Kind::List(_)
@@ -4308,6 +4461,22 @@ impl<'a> Parser<'a> {
                 }
                 ["repeat", ..] => Self::parse_repeat_action,
                 ["for", ..] => Self::parse_for_action,
+                ["set", _, "to", "table"]
+                    if cfg!(feature = "candidate-tables") && !names.contains_key("table") =>
+                {
+                    Self::parse_table_action
+                }
+                ["set", "cell", _, "of", "row", ..] | ["remove", "row", _, "from", _]
+                    if cfg!(feature = "candidate-tables") =>
+                {
+                    Self::parse_table_action
+                }
+                ["add", "row", .., "to", name]
+                    if cfg!(feature = "candidate-tables")
+                        && names.get(name) == Some(&Kind::Table) =>
+                {
+                    Self::parse_table_action
+                }
                 ["set", _, "to", "an", "empty", "dictionary", "of", ..]
                 | ["set", "key", _, "of", _, "to", ..]
                 | ["set", _, "to", "value", "of", "key", ..]

@@ -24,6 +24,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Statistics | Median, nearest-rank percentile, spread and tied modes ([semantics](stats-library.md)) |
 | Fixed-shape collections | Fixed numeric/text arrays and rectangular numeric matrices; [approved grammar](design/fixed-collections-preview.md) |
 | Immutable nested collections | Explicit typed nested scalar trees with depth and path reads; [approved grammar](design/nested-values-preview.md) |
+| Typed tables | Approved fixed column schemas, ordered rows, scalar cell reads/updates, deletion and row count ([details](design/table-source.md)) |
 | Typed dictionaries | Approved source grammar with homogeneous scalar values, exact text keys, checked reads/updates/deletion and ordered snapshots ([details](design/bounded-dictionaries.md)) |
 | High-precision numbers | Separate BigDecimal kind, explicit text conversion and division precision; [approved grammar](design/big-decimal.md) |
 

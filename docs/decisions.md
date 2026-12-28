@@ -175,6 +175,12 @@ show moved
 - Decision: Sajid approved the exact typed dictionary grammar and default integration: `set prices to an empty dictionary of number`; `set key "coffee" of prices to 250`; `set price to value of key "coffee" in prices`; `remove key "coffee" from prices`; `set names to keys of prices`; `set count to number of keys in prices`. Text, ordinary exact Number and boolean values use separate homogeneous dictionary kinds. Text keys are exact and case-sensitive (no implicit Unicode normalization), including empty keys. Duplicate keys update in place; deletion and reinsertion change position. Missing key reads and removals are recoverable data errors; resource exhaustion is never recoverable. The key list is an independent, insertion-ordered snapshot.
 - Compatibility: Default builds enable `candidate-dictionaries`, preserving that feature name and explicit `--no-default-features` opt-out. No whole-dictionary equality, aliasing, nested values, task parameters, implicit BigDecimal values, external permissions or release change. See [dictionary design](design/bounded-dictionaries.md).
 
+### Typed in-memory tables
+
+- Date: 2026-12-29
+- Decision: Sajid approved the fixed-schema table source grammar: `set expenses to table` followed by `column item as text`, `column amount as number`, `column paid as boolean`, and `end table`; `add row "Coffee", 250, yes to expenses`; `show cell amount of row 1 of expenses`; `set total to cell amount of row 1 of expenses`; `set cell amount of row 1 of expenses to 275`; `remove row 1 from expenses`; `show rows of expenses`. Rows are ordered, one-based, and newly created tables have no rows. Fixed schemas must be nonempty, uniquely named and scalar-typed. Numeric cells use existing exact Number; boolean maps to the prototype's Flag. Read values are independent scalars. Invalid row positions are recoverable data errors; shared resource exhaustion is not.
+- Compatibility: Normal builds enable `candidate-tables`; `--no-default-features` explicitly opts out. Uses the contributor model and shared resource budget; no table aliases/equality, CSV, filtering, joins, grouping, sorting, nested values, task table inputs or host permissions. [Source design and runnable ledger](design/table-source.md).
+
 ## Open questions
 
 - Additional list-derived operations and task collection signatures not covered by the core decision remain proposals, as do optional values, list-of-record kinds and modules.

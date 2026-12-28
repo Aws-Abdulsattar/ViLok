@@ -71,6 +71,22 @@ remove key "Coffee" from prices
 
 A dictionary holds text keys and one declared scalar kind: number, text or boolean. Setting a key again replaces its value; missing reads and removals produce a data error. Keys compare exactly and keep insertion order. The list of keys is independent of the original dictionary. See [dictionary design](design/bounded-dictionaries.md).
 
+## Store rows in a typed table
+
+```vilok
+set expenses to table
+    column item as text
+    column amount as number
+end table
+add row "Coffee", 250 to expenses
+show cell amount of row 1 of expenses
+set cell amount of row 1 of expenses to 275
+show rows of expenses
+remove row 1 from expenses
+```
+
+Table columns have fixed names and kinds (text, number or boolean). Add one value for each column, in order. Row numbers start at one and deleting a row shifts later rows. Read or update one cell by its column and row. `rows of` counts rows. See [the table design and ledger example](design/table-source.md).
+
 ## Build a reusable report
 
 ```text

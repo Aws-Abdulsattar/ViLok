@@ -212,5 +212,36 @@
     "expected_contains": [
       "missing\nyes"
     ]
+  },
+  {
+    "name": "approved_typed_table_ledger",
+    "mode": "run",
+    "source": "set expenses to table\n    column item as text\n    column amount as number\n    column paid as boolean\nend table\nadd row \"Coffee\", 250, yes to expenses\nadd row \"Tea\", 120.50, no to expenses\nset total to cell amount of row 1 of expenses\nshow total\nset cell amount of row 1 of expenses to 250.25\nshow cell amount of row 1 of expenses\nshow cell paid of row 2 of expenses\nshow rows of expenses\nremove row 1 from expenses\nshow cell item of row 1 of expenses\nshow rows of expenses\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "250\n250.25\nno\n2\nTea\n1"
+    ]
+  },
+  {
+    "name": "approved_typed_table_row_bounds_recoverable",
+    "mode": "run",
+    "source": "set expenses to table\ncolumn amount as number\nend table\nadd row 1.2 to expenses\ntry\nset cell amount of row 2 of expenses to 9\notherwise\nshow \"missing row\"\nend try\nshow cell amount of row 1 of expenses",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "missing row\n1.2"
+    ]
+  },
+  {
+    "name": "approved_typed_table_wrong_column_kind",
+    "mode": "check",
+    "source": "set expenses to table\ncolumn amount as number\nend table\nadd row \"wrong\" to expenses",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": [
+      "does not match its declared column kind",
+      "No steps ran"
+    ]
   }
 ]
