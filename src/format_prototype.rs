@@ -8,6 +8,7 @@ pub const MAX_BINDINGS: usize = 64;
 pub const MAX_DECIMAL_SCALE: u32 = 18;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Prototype-only decimal representation (not ViLok's existing Decimal).
 pub struct ExactDecimal {
     pub unscaled: i128,
     pub scale: u32,

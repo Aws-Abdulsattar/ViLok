@@ -27,7 +27,7 @@ This extends approved text operations without replacing or altering `with`.
    - Repeated placeholders (e.g., `"{x} and {x}"`) are allowed and receive the same formatted value.
 4. **No Template Re-Evaluation:** Inserted text values containing `{...}` are copied verbatim as UTF-8 and are never re-scanned or evaluated as ViLok source.
 5. **Safe Scalar Formatting:**
-   - `decimal` / `number`: formatted canonically from exact integer/scale parts without floating-point conversion.
+   - `decimal` / `number`: formatted canonically from the prototype-only `ExactDecimal` integer/scale representation (not ViLok's existing `Decimal`) without floating-point conversion.
    - `text`: inserted verbatim (Unicode preserved).
    - `flag`: formatted as `yes` or `no`.
    - Non-scalars (lists, records, sets) are rejected.
@@ -35,7 +35,7 @@ This extends approved text operations without replacing or altering `with`.
 
 ## Prototype Location
 
-- `data/format_prototype.rs` / `src/format_prototype.rs` -- isolated, dependency-free, `#![forbid(unsafe_code)]` prototype.
+- `src/format_prototype.rs` -- isolated, dependency-free, `#![forbid(unsafe_code)]` prototype.
 - `tests/format_prototype.rs` -- deterministic integration tests.
 
 ## Compatibility
