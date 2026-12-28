@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+use crate::date_prototype::CalendarDate;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DurationError {
     pub message: String,
@@ -13,16 +15,44 @@ impl DurationError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DurationLimits {
+    pub min_days: i64,
+    pub max_days: i64,
+}
+
+impl DurationLimits {
+    pub fn new(min_days: i64, max_days: i64) -> Result<Self, DurationError> {
+        if min_days > max_days {
+            return Err(DurationError::new(format!(
+                "invalid duration limits: min_days ({min_days}) > max_days ({max_days})"
+            )));
+        }
+        Ok(Self { min_days, max_days })
+    }
+
+    pub fn validate(self, days: i64) -> Result<(), DurationError> {
+        if days < self.min_days || days > self.max_days {
+            return Err(DurationError::new(format!(
+                "duration {days} days is out of host-selected bounds ({}..={})",
+                self.min_days, self.max_days
+            )));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DayDuration {
     days: i64,
 }
 
 impl DayDuration {
-    pub const MIN_DAYS: i64 = -365_000;
-    pub const MAX_DAYS: i64 = 365_000;
-
-    pub fn from_whole_unit(value: i64, unit: &str) -> Result<Self, DurationError> {
+    pub fn from_whole_unit(
+        value: i64,
+        unit: &str,
+        limits: DurationLimits,
+    ) -> Result<Self, DurationError> {
         let days = match unit.trim() {
             "day" | "days" => value,
             "week" | "weeks" => value
@@ -34,17 +64,11 @@ impl DayDuration {
                 )));
             }
         };
-        Self::from_days(days)
+        Self::from_days(days, limits)
     }
 
-    pub fn from_days(days: i64) -> Result<Self, DurationError> {
-        if !(Self::MIN_DAYS..=Self::MAX_DAYS).contains(&days) {
-            return Err(DurationError::new(format!(
-                "duration {days} days is out of bounds ({}..={})",
-                Self::MIN_DAYS,
-                Self::MAX_DAYS
-            )));
-        }
+    pub fn from_days(days: i64, limits: DurationLimits) -> Result<Self, DurationError> {
+        limits.validate(days)?;
         Ok(Self { days })
     }
 
@@ -52,22 +76,20 @@ impl DayDuration {
         self.days
     }
 
-    #[allow(dead_code)]
-    pub fn add(self, other: Self) -> Result<Self, DurationError> {
+    pub fn add(self, other: Self, limits: DurationLimits) -> Result<Self, DurationError> {
         let sum = self
             .days
             .checked_add(other.days)
             .ok_or_else(|| DurationError::new("duration addition overflow"))?;
-        Self::from_days(sum)
+        Self::from_days(sum, limits)
     }
 
-    #[allow(dead_code)]
-    pub fn sub(self, other: Self) -> Result<Self, DurationError> {
+    pub fn sub(self, other: Self, limits: DurationLimits) -> Result<Self, DurationError> {
         let diff = self
             .days
             .checked_sub(other.days)
             .ok_or_else(|| DurationError::new("duration subtraction overflow"))?;
-        Self::from_days(diff)
+        Self::from_days(diff, limits)
     }
 
     pub fn format_english(self) -> String {
@@ -79,43 +101,19 @@ impl DayDuration {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct PureDate {
-    epoch_day: i64,
+pub fn plus_duration(date: CalendarDate, dur: DayDuration) -> Result<CalendarDate, DurationError> {
+    date.add_days(dur.days()).map_err(DurationError::new)
 }
 
-impl PureDate {
-    pub const MIN_EPOCH_DAY: i64 = 0;
-    pub const MAX_EPOCH_DAY: i64 = 3_652_424;
+pub fn minus_duration(date: CalendarDate, dur: DayDuration) -> Result<CalendarDate, DurationError> {
+    date.sub_days(dur.days()).map_err(DurationError::new)
+}
 
-    pub fn from_epoch_day(epoch_day: i64) -> Result<Self, DurationError> {
-        if !(Self::MIN_EPOCH_DAY..=Self::MAX_EPOCH_DAY).contains(&epoch_day) {
-            return Err(DurationError::new("date is out of calendar bounds"));
-        }
-        Ok(Self { epoch_day })
-    }
-
-    pub fn plus_duration(self, dur: DayDuration) -> Result<Self, DurationError> {
-        let next = self
-            .epoch_day
-            .checked_add(dur.days())
-            .ok_or_else(|| DurationError::new("date addition overflow"))?;
-        Self::from_epoch_day(next)
-    }
-
-    pub fn minus_duration(self, dur: DayDuration) -> Result<Self, DurationError> {
-        let prev = self
-            .epoch_day
-            .checked_sub(dur.days())
-            .ok_or_else(|| DurationError::new("date subtraction overflow"))?;
-        Self::from_epoch_day(prev)
-    }
-
-    pub fn duration_between(self, object: Self) -> Result<DayDuration, DurationError> {
-        let diff = object
-            .epoch_day
-            .checked_sub(self.epoch_day)
-            .ok_or_else(|| DurationError::new("date difference overflow"))?;
-        DayDuration::from_days(diff)
-    }
+pub fn duration_between(
+    start: CalendarDate,
+    end: CalendarDate,
+    limits: DurationLimits,
+) -> Result<DayDuration, DurationError> {
+    let diff = start.days_between(end).map_err(DurationError::new)?;
+    DayDuration::from_days(diff, limits)
 }
