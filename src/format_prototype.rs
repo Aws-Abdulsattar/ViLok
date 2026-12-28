@@ -2,6 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const MAX_TEMPLATE_BYTES: usize = 4096;
+pub const MAX_SEGMENTS: usize = 256;
+pub const MAX_BINDINGS: usize = 64;
+pub const MAX_DECIMAL_SCALE: u32 = 18;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExactDecimal {
     pub unscaled: i128,
@@ -9,17 +14,57 @@ pub struct ExactDecimal {
 }
 
 impl ExactDecimal {
-    pub fn format_canonical(&self) -> String {
-        if self.scale == 0 {
-            return self.unscaled.to_string();
+    pub fn new(unscaled: i128, scale: u32) -> Result<Self, FormatError> {
+        if scale > MAX_DECIMAL_SCALE {
+            return Err(FormatError::new(format!(
+                "Decimal scale {scale} exceeds maximum supported scale {MAX_DECIMAL_SCALE}"
+            )));
         }
-        let negative = self.unscaled < 0;
-        let abs = self.unscaled.unsigned_abs().to_string();
+        Ok(Self { unscaled, scale })
+    }
+
+    pub fn formatted_len(&self) -> Result<usize, FormatError> {
+        if self.scale > MAX_DECIMAL_SCALE {
+            return Err(FormatError::new(format!(
+                "Decimal scale {} exceeds maximum supported scale {MAX_DECIMAL_SCALE}",
+                self.scale
+            )));
+        }
+        let sign_len = usize::from(self.unscaled < 0);
+        let digits = self.unscaled.unsigned_abs().to_string().len();
         let scale = self.scale as usize;
-        let mut out = String::new();
-        if negative {
+        let body_len = if scale == 0 {
+            digits
+        } else if digits <= scale {
+            scale
+                .checked_add(2)
+                .ok_or_else(|| FormatError::new("Output text budget overflow"))?
+        } else {
+            digits
+                .checked_add(1)
+                .ok_or_else(|| FormatError::new("Output text budget overflow"))?
+        };
+        sign_len
+            .checked_add(body_len)
+            .ok_or_else(|| FormatError::new("Output text budget overflow"))
+    }
+
+    pub fn write_canonical(&self, out: &mut String) -> Result<(), FormatError> {
+        if self.scale > MAX_DECIMAL_SCALE {
+            return Err(FormatError::new(format!(
+                "Decimal scale {} exceeds maximum supported scale {MAX_DECIMAL_SCALE}",
+                self.scale
+            )));
+        }
+        if self.scale == 0 {
+            out.push_str(&self.unscaled.to_string());
+            return Ok(());
+        }
+        if self.unscaled < 0 {
             out.push('-');
         }
+        let abs = self.unscaled.unsigned_abs().to_string();
+        let scale = self.scale as usize;
         if abs.len() <= scale {
             out.push_str("0.");
             for _ in 0..(scale - abs.len()) {
@@ -32,7 +77,7 @@ impl ExactDecimal {
             out.push('.');
             out.push_str(&abs[split..]);
         }
-        out
+        Ok(())
     }
 }
 
@@ -42,6 +87,36 @@ pub enum FormatValue {
     Decimal(ExactDecimal),
     Flag(bool),
     Collection,
+}
+
+impl FormatValue {
+    fn rendered_len(&self, name: &str) -> Result<usize, FormatError> {
+        match self {
+            FormatValue::Text(s) => Ok(s.len()),
+            FormatValue::Decimal(d) => d.formatted_len(),
+            FormatValue::Flag(b) => Ok(if *b { 3 } else { 2 }),
+            FormatValue::Collection => Err(FormatError::new(format!(
+                "Incompatible value for '{name}': collections cannot be formatted as scalar text"
+            ))),
+        }
+    }
+
+    fn write_into(&self, name: &str, out: &mut String) -> Result<(), FormatError> {
+        match self {
+            FormatValue::Text(s) => {
+                out.push_str(s);
+                Ok(())
+            }
+            FormatValue::Decimal(d) => d.write_canonical(out),
+            FormatValue::Flag(b) => {
+                out.push_str(if *b { "yes" } else { "no" });
+                Ok(())
+            }
+            FormatValue::Collection => Err(FormatError::new(format!(
+                "Incompatible value for '{name}': collections cannot be formatted as scalar text"
+            ))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +148,22 @@ pub fn is_valid_identifier(name: &str) -> bool {
     chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
+fn push_segment<'a>(segments: &mut Vec<Segment<'a>>, seg: Segment<'a>) -> Result<(), FormatError> {
+    if segments.len() >= MAX_SEGMENTS {
+        return Err(FormatError::new(format!(
+            "Template exceeds maximum segment limit ({MAX_SEGMENTS})"
+        )));
+    }
+    segments.push(seg);
+    Ok(())
+}
+
 fn parse_template(template: &str) -> Result<Vec<Segment<'_>>, FormatError> {
+    if template.len() > MAX_TEMPLATE_BYTES {
+        return Err(FormatError::new(format!(
+            "Template exceeds maximum byte limit ({MAX_TEMPLATE_BYTES} bytes)"
+        )));
+    }
     let bytes = template.as_bytes();
     let mut i = 0usize;
     let mut lit_start = 0usize;
@@ -83,10 +173,10 @@ fn parse_template(template: &str) -> Result<Vec<Segment<'_>>, FormatError> {
         match bytes[i] {
             b'{' => {
                 if lit_start < i {
-                    segments.push(Segment::Literal(&template[lit_start..i]));
+                    push_segment(&mut segments, Segment::Literal(&template[lit_start..i]))?;
                 }
                 if i + 1 < bytes.len() && bytes[i + 1] == b'{' {
-                    segments.push(Segment::Brace('{'));
+                    push_segment(&mut segments, Segment::Brace('{'))?;
                     i += 2;
                     lit_start = i;
                 } else {
@@ -111,17 +201,17 @@ fn parse_template(template: &str) -> Result<Vec<Segment<'_>>, FormatError> {
                             "Invalid placeholder name '{{{name}}}': expected lowercase identifier [a-z][a-z0-9_]*"
                         )));
                     }
-                    segments.push(Segment::Placeholder(name));
+                    push_segment(&mut segments, Segment::Placeholder(name))?;
                     i = j + 1;
                     lit_start = i;
                 }
             }
             b'}' => {
                 if lit_start < i {
-                    segments.push(Segment::Literal(&template[lit_start..i]));
+                    push_segment(&mut segments, Segment::Literal(&template[lit_start..i]))?;
                 }
                 if i + 1 < bytes.len() && bytes[i + 1] == b'}' {
-                    segments.push(Segment::Brace('}'));
+                    push_segment(&mut segments, Segment::Brace('}'))?;
                     i += 2;
                     lit_start = i;
                 } else {
@@ -137,7 +227,7 @@ fn parse_template(template: &str) -> Result<Vec<Segment<'_>>, FormatError> {
     }
 
     if lit_start < bytes.len() {
-        segments.push(Segment::Literal(&template[lit_start..]));
+        push_segment(&mut segments, Segment::Literal(&template[lit_start..]))?;
     }
     Ok(segments)
 }
@@ -147,35 +237,26 @@ pub fn format_bounded(
     bindings: &[(&str, FormatValue)],
     max_bytes: usize,
 ) -> Result<String, FormatError> {
+    if bindings.len() > MAX_BINDINGS {
+        return Err(FormatError::new(format!(
+            "Too many bindings ({} > {MAX_BINDINGS})",
+            bindings.len()
+        )));
+    }
     let segments = parse_template(template)?;
 
-    let mut formatted_values: BTreeMap<&str, String> = BTreeMap::new();
+    let mut binding_map: BTreeMap<&str, (&FormatValue, usize)> = BTreeMap::new();
     for (name, value) in bindings {
         if !is_valid_identifier(name) {
             return Err(FormatError::new(format!(
                 "Invalid binding name '{name}': expected lowercase identifier [a-z][a-z0-9_]*"
             )));
         }
-        if formatted_values.contains_key(name) {
+        if binding_map.contains_key(name) {
             return Err(FormatError::new(format!("Duplicate binding name '{name}'")));
         }
-        let rendered = match value {
-            FormatValue::Text(s) => s.clone(),
-            FormatValue::Decimal(d) => d.format_canonical(),
-            FormatValue::Flag(b) => {
-                if *b {
-                    "yes".to_string()
-                } else {
-                    "no".to_string()
-                }
-            }
-            FormatValue::Collection => {
-                return Err(FormatError::new(format!(
-                    "Incompatible value for '{name}': collections cannot be formatted as scalar text"
-                )));
-            }
-        };
-        formatted_values.insert(name, rendered);
+        let len = value.rendered_len(name)?;
+        binding_map.insert(name, (value, len));
     }
 
     let mut used_names: BTreeSet<&str> = BTreeSet::new();
@@ -186,11 +267,11 @@ pub fn format_bounded(
             Segment::Literal(s) => s.len(),
             Segment::Brace(_) => 1,
             Segment::Placeholder(name) => {
-                let val = formatted_values.get(name).ok_or_else(|| {
+                let &(_, len) = binding_map.get(name).ok_or_else(|| {
                     FormatError::new(format!("Missing binding for placeholder '{{{name}}}'"))
                 })?;
                 used_names.insert(name);
-                val.len()
+                len
             }
         };
         total_bytes = total_bytes
@@ -203,7 +284,7 @@ pub fn format_bounded(
         }
     }
 
-    for name in formatted_values.keys() {
+    for name in binding_map.keys() {
         if !used_names.contains(name) {
             return Err(FormatError::new(format!(
                 "Unused extra binding '{name}' is not referenced in template"
@@ -216,7 +297,10 @@ pub fn format_bounded(
         match seg {
             Segment::Literal(s) => output.push_str(s),
             Segment::Brace(c) => output.push(c),
-            Segment::Placeholder(name) => output.push_str(&formatted_values[name]),
+            Segment::Placeholder(name) => {
+                let (value, _) = binding_map[name];
+                value.write_into(name, &mut output)?;
+            }
         }
     }
     Ok(output)

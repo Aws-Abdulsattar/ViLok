@@ -27,11 +27,11 @@ This extends approved text operations without replacing or altering `with`.
    - Repeated placeholders (e.g., `"{x} and {x}"`) are allowed and receive the same formatted value.
 4. **No Template Re-Evaluation:** Inserted text values containing `{...}` are copied verbatim as UTF-8 and are never re-scanned or evaluated as ViLok source.
 5. **Safe Scalar Formatting:**
-   - `decimal` / `number`: formatted canonically from exact integer/scale parts without floating-poing conversion.
+   - `decimal` / `number`: formatted canonically from exact integer/scale parts without floating-point conversion.
    - `text`: inserted verbatim (Unicode preserved).
    - `flag`: formatted as `yes` or `no`.
    - Non-scalars (lists, records, sets) are rejected.
-6. **Pre-Allocation Output Budget & Atomicity:** The exact resulting UTF-8 byte length is computed with checked arithmetic **before** allocating the output `String`. If it exceeds `max_bytes`, formatting fails cleanly without partial output.
+6. **Pre-Allocation Output Budget, Bounds & Atomicity:** Template length, segment count, binding count, and decimal scale are bounded. The exact resulting UTF-8 byte length is checked with checked arithmetic **before** rendering or cloning bound values and **before** allocating the output `String`. If any bound or `max_bytes` is exceeded, formatting fails cleanly without partial output.
 
 ## Prototype Location
 
