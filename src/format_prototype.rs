@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use format_prototype::{ExactDecimal, FormatValue, format_bounded};
 
-#[derive(Debug, Clone, PartialEq, Eq, Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExactDecimal {
     pub unscaled: i128,
     pub scale: u32,
@@ -163,7 +163,7 @@ pub fn format_bounded(
             FormatValue::Text(s) => s.clone(),
             FormatValue::Decimal(d) => d.format_canonical(),
             FormatValue::Flag(b) => {
-                if b {
+                if *b {
                     "yes".to_string()
                 } else {
                     "no".to_string()
