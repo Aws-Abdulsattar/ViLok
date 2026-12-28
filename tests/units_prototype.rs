@@ -55,3 +55,100 @@ fn adds_mixed_scale_exact_decimals() {
     assert_eq!(sum.unit, Unit::Metre);
     assert_eq!(sum.value.format_canonical(), "2.43");
 }
+
+#[test]
+fn converts_and_adds_volume_and_duration_without_rounding() {
+    let two_litres = Quantity::new(Decimal::new(2, 0).unwrap(), Unit::Litre);
+    assert_eq!(
+        two_litres
+            .convert_to(Unit::Millilitre)
+            .unwrap()
+            .value
+            .format_canonical(),
+        "2000"
+    );
+
+    let recipe_volume = two_litres
+        .add(Quantity::new(
+            Decimal::new(500, 0).unwrap(),
+            Unit::Millilitre,
+        ))
+        .unwrap();
+    assert_eq!(recipe_volume.unit, Unit::Litre);
+    assert_eq!(recipe_volume.value.format_canonical(), "2.5");
+
+    let time = Quantity::new(Decimal::new(1, 0).unwrap(), Unit::Hour)
+        .add(Quantity::new(Decimal::new(30, 0).unwrap(), Unit::Minute))
+        .unwrap();
+    assert_eq!(time.unit, Unit::Hour);
+    assert_eq!(time.value.format_canonical(), "1.5");
+    assert_eq!(
+        time.convert_to(Unit::Second)
+            .unwrap()
+            .value
+            .format_canonical(),
+        "5400"
+    );
+}
+
+#[test]
+fn temperature_conversions_apply_affine_offsets_exactly() {
+    let celsius = Quantity::new(Decimal::new(20, 0).unwrap(), Unit::Celsius);
+    assert_eq!(
+        celsius
+            .convert_to(Unit::Fahrenheit)
+            .unwrap()
+            .value
+            .format_canonical(),
+        "68"
+    );
+    assert_eq!(
+        Quantity::new(Decimal::new(32, 0).unwrap(), Unit::Fahrenheit)
+            .convert_to(Unit::Kelvin)
+            .unwrap()
+            .value
+            .format_canonical(),
+        "273.15"
+    );
+    assert_eq!(
+        Quantity::new(Decimal::new(300, 0).unwrap(), Unit::Kelvin)
+            .convert_to(Unit::Celsius)
+            .unwrap()
+            .value
+            .format_canonical(),
+        "26.85"
+    );
+    assert!(
+        Quantity::new(Decimal::new(33, 0).unwrap(), Unit::Fahrenheit)
+            .convert_to(Unit::Celsius)
+            .unwrap_err()
+            .message
+            .contains("no exact decimal")
+    );
+    assert!(
+        celsius
+            .add(Quantity::new(Decimal::new(10, 0).unwrap(), Unit::Celsius))
+            .unwrap_err()
+            .message
+            .contains("absolute temperatures")
+    );
+}
+
+#[test]
+fn quantity_subtraction_and_inexact_duration_conversions_are_checked() {
+    let difference = Quantity::new(Decimal::new(250, 0).unwrap(), Unit::Centimetre)
+        .subtract(Quantity::new(Decimal::new(1, 0).unwrap(), Unit::Metre))
+        .unwrap();
+    assert_eq!(difference.value.format_canonical(), "150");
+
+    let one_second = Quantity::new(Decimal::new(1, 0).unwrap(), Unit::Second);
+    assert!(
+        one_second
+            .convert_to(Unit::Minute)
+            .unwrap_err()
+            .message
+            .contains("no exact decimal")
+    );
+    assert_eq!(Unit::parse("litres").unwrap(), Unit::Litre);
+    assert!(Unit::parse("fortnight").is_err());
+}
