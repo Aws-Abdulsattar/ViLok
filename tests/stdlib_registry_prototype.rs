@@ -40,9 +40,15 @@ fn registers_and_looks_up_approved_pure_entry() {
     let mut reg = ApprovedRegistry::new(&["math.abs", "text.len"], V1, default_limits());
     assert!(reg.is_empty());
     reg.register(valid_entry("math.abs", 20)).unwrap();
-    assert_eq!(reg.len(), 1);
+    let mut text_entry = valid_entry("text.len", 15);
+    text_entry.signature = Some(Signature {
+        params: vec![ValueKind::Text],
+        ret: ValueKind::Bool,
+    });
+    reg.register(text_entry).unwrap();
+    assert_eq!(reg.len(), 2);
     assert!(reg.get("math.abs").is_some());
-    assert!(reg.get("text.len").is_none());
+    assert!(reg.get("text.len").is_some());
 }
 
 #[test]
