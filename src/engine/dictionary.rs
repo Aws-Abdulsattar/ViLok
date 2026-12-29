@@ -45,6 +45,14 @@ impl Dictionary {
         }
     }
 
+    /// Borrow entries without cloning or changing insertion order; callers must
+    /// account for their own visits and any sorted/copy output.
+    pub(super) fn json_entries(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.entries
+            .iter()
+            .map(|entry| (entry.key.as_ref(), &entry.value))
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
