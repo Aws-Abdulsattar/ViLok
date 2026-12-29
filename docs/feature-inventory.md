@@ -22,9 +22,13 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Iteration | `for each`, `repeat each`, `down to`, `by`, `break`, `continue`, `repeat while`, `repeat until` |
 | List processing | Same-kind map, filter, inclusive sublists |
 | Statistics | Median, nearest-rank percentile, spread and tied modes ([semantics](stats-library.md)) |
+| Matrix arithmetic | Approved transpose, addition, scalar scaling and multiplication with exact checked Number values ([design](design/matrix-arithmetic.md)) |
 | Fixed-shape collections | Fixed numeric/text arrays and rectangular numeric matrices; [approved grammar](design/fixed-collections-preview.md) |
 | Immutable nested collections | Explicit typed nested scalar trees with depth and path reads; [approved grammar](design/nested-values-preview.md) |
 | Typed tables | Approved fixed column schemas, ordered rows, scalar cell reads/updates, deletion and row count ([details](design/table-source.md)) |
+| Fixed tuples | Approved ordered heterogeneous scalars, literal position reads, atomic unpack and task returns ([details](design/bounded-tuples.md)) |
+| FIFO and priority queues | Approved scalar FIFO and priority order with stable ties, shared budgets, checked dequeue ([details](design/bounded-queues.md)) |
+| Ordered scalar sets | Approved exact unique values, insertion-order display, membership, addition and removal ([details](sets.md)) |
 | Typed dictionaries | Approved source grammar with homogeneous scalar values, exact text keys, checked reads/updates/deletion and ordered snapshots ([details](design/bounded-dictionaries.md)) |
 | High-precision numbers | Separate BigDecimal kind, explicit text conversion and division precision; [approved grammar](design/big-decimal.md) |
 
@@ -34,11 +38,10 @@ Compatibility: `count from ... to ... as place` remains accepted by the approved
 
 | Area | Syntax or behavior |
 | --- | --- |
-| FIFO and priority queues | Opt-in source preview with typed scalar entries, stable priorities, and shared run accounting; default builds reject it ([details](design/bounded-queues.md)) |
 | Additional yes/no behavior | General bare checks and boolean container values beyond the approved condition/filter slice |
 | Additional explicit types | Boolean and collection annotation decisions outside approved examples |
 | Numeric helpers | remainder, absolute value, smaller/larger, numeric and text conversion |
-| Membership | `value is in collection` |
+| Membership beyond sets | `value is in collection` for ordinary lists and records |
 | Additional list processing | copy, reverse, combine, sort, unique, position, count, other summaries |
 | List insert and clear | `insert value at position N of list`, `clear list`, natural `list contains value` |
 | First and last text letters | `first letter of text`, `last letter of text` |

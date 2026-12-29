@@ -1,13 +1,13 @@
-# Bounded queues (proposal for #130)
+# Approved bounded queues (#130)
 
 A print list might need the oldest request first. An urgent request might
 need to go ahead of ordinary requests. These queues only store local data.
 They never print, run a task, start a thread or access a device.
 
-## Proposed wording
+## Approved wording
 
 Each line below is one statement. Angle brackets mark placeholders.
-These forms remain candidate-only and need explicit maintainer approval before becoming the default grammar. They run in the shared interpreter only with the opt-in Cargo feature `candidate-queues`.
+Sajid approved these forms for normal builds on December 29, 2026. The host may explicitly opt out using `--no-default-features`; the existing feature name `candidate-queues` remains available.
 
 ```text
 set <name> to an empty queue of <kind>
@@ -68,13 +68,13 @@ The source preview reuses this storage and the ordinary list run ledger. Each re
 
 Run the examples and boundary tests with `cargo test --locked --test queue_prototype`.
 
-## Run the candidate preview
+## Run the source example
 
 ```text
-cargo run --locked --features candidate-queues -- check docs/design/queue-preview.vilok
-cargo run --locked --features candidate-queues -- run docs/design/queue-preview.vilok
+cargo run --locked -- check docs/design/queue-preview.vilok
+cargo run --locked -- run docs/design/queue-preview.vilok
 ```
 
-The [source example](queue-preview.vilok) prints `first`, `second`, `proof`, `cover`, `draft`, then `empty`. Native CLI and playground use the same engine. Default builds reject the new forms, and no script can activate the build feature.
+The [source example](queue-preview.vilok) prints `first`, `second`, `proof`, `cover`, `draft`, then `empty`. Native CLI and playground use the same engine. Normal builds execute these approved forms; explicit legacy opt-out disables them. No script can change build features.
 
-Queue source work reuses the original completed design and prototype contributed in #130. This preview does not reopen or claim the contributor's issue, and does not imply that the wording is official.
+Queue source work reuses the original completed design and prototype contributed in #130. This approval does not reopen or claim the contributor's completed issue.

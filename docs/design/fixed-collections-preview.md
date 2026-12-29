@@ -27,7 +27,7 @@ Matrix shape validation uses the prototype’s per-axis limits (1,024 each) and 
 
 Fixed-shape storage and regular lists claim the same run-wide item and text allowances. Construction is charged for every slot, its text bytes and an operation before the store is populated. An interrupted construction publishes no partial result; dropping it releases live storage, but cumulative work is not refunded. Reads and updates consume shared work; an invalid position is rejected before mutation. Exhausting a host quota is not a recoverable script failure.
 
-A whole array or matrix is not presently a passable, printable or copyable language value. Select a scalar explicitly. No mutating list commands, arbitrary nested collections, row views, broadcasting, matrix arithmetic or conversions are introduced. Tables and dictionaries are separate work.
+A whole array or matrix is not presently a passable, printable or copyable language value. Select a scalar explicitly. No mutating list commands, arbitrary nested collections, row views, broadcasting or conversions are introduced. [Matrix arithmetic](matrix-arithmetic.md) is separately approved. Tables and dictionaries are separate work.
 
 ## Verify
 

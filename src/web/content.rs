@@ -100,6 +100,17 @@ show groceries"#,
         default_input: "",
         code: include_str!("../../docs/design/fixed-collections-preview.vilok"),
     },
+    #[cfg(feature = "candidate-fixed-collections")]
+    Example {
+        id: "matrix-arithmetic",
+        category: "Practical examples",
+        title: "Exact matrix arithmetic",
+        difficulty: "Intermediate",
+        description: "Transpose, scale, multiply and add checked matrices without changing their inputs.",
+        expected: "Prints 7.5, 1, 3, 2, -2, 3.75, -6 and 1.25 on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/matrix-arithmetic.vilok"),
+    },
     #[cfg(feature = "candidate-nested-collections")]
     Example {
         id: "nested-values",
@@ -121,6 +132,39 @@ show groceries"#,
         expected: "Prints 250, 250.25, no, 2, Tea and 1 on separate lines.",
         default_input: "",
         code: include_str!("../../docs/design/table-source.vilok"),
+    },
+    #[cfg(feature = "candidate-tuples")]
+    Example {
+        id: "fixed-tuples",
+        category: "Practical examples",
+        title: "Dimensions and measurements",
+        difficulty: "Intermediate",
+        description: "Group different scalar values, read one position, unpack into existing names, and return a tuple from a task.",
+        expected: "Prints 8, 12, 8, cm, 12.5 and kg on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/tuple-source.vilok"),
+    },
+    #[cfg(feature = "candidate-queues")]
+    Example {
+        id: "bounded-queues",
+        category: "Practical examples",
+        title: "FIFO and priority queues",
+        difficulty: "Intermediate",
+        description: "Remove requests in arrival order or highest-priority order with stable ties.",
+        expected: "Prints first, second, proof, cover, draft and empty on separate lines.",
+        default_input: "",
+        code: include_str!("../../docs/design/queue-preview.vilok"),
+    },
+    #[cfg(feature = "candidate-sets")]
+    Example {
+        id: "ordered-set",
+        category: "Practical examples",
+        title: "Unique visited places",
+        difficulty: "Intermediate",
+        description: "Keep unique places, check membership and preserve insertion order.",
+        expected: "Prints 2, found and a set with Chittagong then Dhaka.",
+        default_input: "",
+        code: include_str!("../../docs/design/sets-source.vilok"),
     },
     #[cfg(feature = "candidate-dictionaries")]
     Example {
@@ -488,10 +532,14 @@ Rules:
 - Set every name before using it on every path.
 - Approved scalar lists use list of, one-based item N of, add, remove item, replace item; for each ... end for; typed tasks use task ... using ... as number/text, give back, end task, with private frames.
 - In ordinary builds: set cells to array of 2 numbers filled with 0; replace item 1 of cells with 3. set grid to matrix of 2 rows and 3 columns filled with 0; set cell 2, 3 of grid to 4. show cell 2, 3 of grid.
+- In ordinary builds: set rotated to transpose of grid; set totals to left matrix added to right matrix; set scaled to grid matrix scaled by 2; set product to left matrix multiplied by right matrix. Use a fresh result name, numeric matrices with compatible shapes, and an ordinary Number scalar.
 - In ordinary builds: set data to nested numbers depth 2 from ((1, 2.5), (), (7)); show leaf at 1, 2 of data. Nested values are immutable; whole collections cannot be copied or passed.
 - In ordinary builds: set amount to big decimal "1.000000000000000000001"; use +, -, * only with matching BigDecimals; set quotient to divide amount by divisor to 40 decimal places. Convert explicitly via text, never silently mix Number and BigDecimal. Explicit legacy opt-out builds must omit these forms.
 - In ordinary builds: set prices to an empty dictionary of number; set key "Coffee" of prices to 250; set price to value of key "Coffee" in prices; set names to keys of prices; set count to number of keys in prices; remove key "Coffee" from prices. Use one scalar kind and exact text keys; never copy the whole dictionary.
 - In ordinary builds: set expenses to table; column item as text; column amount as number; end table (each on its own line). Add row values separated by commas: add row "Coffee", 250 to expenses; show cell amount of row 1 of expenses; set cell amount of row 1 of expenses to 275; show rows of expenses; remove row 1 from expenses. Columns are fixed scalar kinds and rows start at one.
+- In ordinary builds: set dimensions to tuple of 12, 8, "cm"; show position 2 of dimensions; declare width, height and unit first, then set width, height, unit from dimensions. Tasks may give back tuple of amount, "kg"; all return paths keep the same ordered scalar kinds.
+- In ordinary builds: set visited to an empty set of text; add "Dhaka" to visited; remove "Dhaka" from visited; show size of visited; show visited; if "Dhaka" is in visited (with end if). Duplicates and absent removals are no-ops.
+- In ordinary builds: set pending to an empty queue of text; enqueue "first" into pending; set next to dequeue from pending. Priority form: set jobs to an empty priority queue of text; enqueue "cover" into jobs with priority 3. Use a fresh scalar result name; higher exact priorities leave first, ties preserve arrival order.
 - No file, network, shell or secret access; no recursion or unapproved features. If a task requires them, explain the limitation.
 
 Task: [Describe your program here]"#;

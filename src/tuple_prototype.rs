@@ -1,11 +1,11 @@
-//! Isolated semantics for #122. Only the matching integration test imports this module.
+//! Bounded semantics for #122. The source adapter reuses the field-limit validation.
 //! Inputs model already evaluated scalars and resolved call-frame slots, not source code.
+use crate::decimal::Decimal;
 use std::fmt;
-use vilok::decimal::Decimal;
 
 // Absolute prototype ceilings. Hosts may lower either; a program cannot raise them.
-const MAX_FIELDS: usize = 8;
-const MAX_TEXT_BYTES: usize = 1024;
+pub const MAX_FIELDS: usize = 8;
+pub const MAX_TEXT_BYTES: usize = 1024;
 
 pub struct Limits {
     pub fields: usize,
@@ -55,6 +55,11 @@ pub struct Tuple<'a>(Box<[Scalar<'a>]>);
 
 impl<'a> Tuple<'a> {
     pub fn new(fields: &[Scalar<'a>], limits: &Limits) -> Result<Self, Error> {
+        Self::validate(fields, limits)?;
+        Ok(Self(fields.into()))
+    }
+
+    pub fn validate(fields: &[Scalar<'_>], limits: &Limits) -> Result<(), Error> {
         if fields.len() < 2 {
             return Err(Error::TooFewFields);
         }
@@ -68,7 +73,7 @@ impl<'a> Tuple<'a> {
             }
         }
         // Only bounded field descriptors are copied. Text borrows immutable UTF-8.
-        Ok(Self(fields.into()))
+        Ok(())
     }
 
     pub fn at(&self, position: Decimal) -> Result<Scalar<'a>, Error> {

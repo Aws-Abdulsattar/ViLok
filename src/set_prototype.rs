@@ -146,6 +146,10 @@ impl BoundedSet {
         self.items.len()
     }
 
+    pub fn items(&self) -> &[SetValue] {
+        &self.items
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
@@ -175,6 +179,9 @@ impl BoundedSet {
         if self.items.len() >= self.max_items {
             return Err(format!("set item limit reached ({})", self.max_items));
         }
+        self.items
+            .try_reserve(1)
+            .map_err(|_| "Could not reserve set storage.".to_string())?;
         self.items.push(norm);
         Ok(true)
     }
@@ -224,6 +231,7 @@ mod tests {
         assert!(!visited.add(SetValue::Text("Dhaka".into())).unwrap());
         assert_eq!(visited.kind(), SetKind::Text);
         assert_eq!(visited.len(), 1);
+        assert_eq!(visited.items(), &[SetValue::Text("Dhaka".into())]);
         assert!(visited.contains(&SetValue::Text("Dhaka".into())).unwrap());
         assert_eq!(visited.display(), r#"set of text ["Dhaka"]"#);
     }

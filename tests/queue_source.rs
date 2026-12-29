@@ -3,7 +3,7 @@ use std::process::Command;
 const SAMPLE: &str = "docs/design/queue-preview.vilok";
 
 #[test]
-fn candidate_gate_and_real_cli() {
+fn approved_default_and_explicit_legacy_opt_out_cli() {
     let invoke = |action| {
         Command::new(env!("CARGO_BIN_EXE_vilok"))
             .args([action, SAMPLE])
@@ -32,6 +32,10 @@ fn candidate_gate_and_real_cli() {
         assert!(!check.status.success());
         assert!(!run.status.success());
         assert!(run.stdout.is_empty());
+        let play =
+            vilok::web::play::run(include_str!("../docs/design/queue-preview.vilok"), "", 4096);
+        assert!(!play.ok);
+        assert!(play.output.is_empty());
     }
 }
 

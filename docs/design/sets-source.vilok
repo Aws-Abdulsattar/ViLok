@@ -1,0 +1,12 @@
+set visited to an empty set of text
+add "Dhaka" to visited
+add "Dhaka" to visited
+add "Chittagong" to visited
+remove "Missing" from visited
+show size of visited
+if "Dhaka" is in visited
+    show "found"
+end if
+remove "Dhaka" from visited
+add "Dhaka" to visited
+show visited

@@ -1,0 +1,39 @@
+note The approved source families work together without mutable aliases.
+set grid to matrix of 1 rows and 2 columns filled with 3.25
+set scaled to grid matrix scaled by 2
+set price to cell 1, 2 of scaled
+set prices to an empty dictionary of number
+set key "coffee" of prices to price
+set selected to value of key "coffee" in prices
+set expenses to table
+    column item as text
+    column amount as number
+end table
+add row "coffee", selected to expenses
+set amount to cell amount of row 1 of expenses
+set quoted to make_quote using amount
+set cost to 0
+set unit to ""
+set cost, unit from quoted
+show cost
+show unit
+set visited to an empty set of text
+add unit to visited
+add unit to visited
+if unit is in visited
+    show size of visited
+end if
+set jobs to an empty priority queue of number
+enqueue 2 into jobs with priority 1
+enqueue cost into jobs with priority 3
+set first_price to dequeue from jobs
+show first_price
+set tree to nested numbers depth 2 from ((first_price, 7), ())
+show leaf at 1, 2 of tree
+set precise to big decimal (text from first_price)
+set correction to big decimal "0.000000000000000000001"
+show precise + correction
+
+task make_quote using value as number
+    give back tuple of value, "BDT"
+end task

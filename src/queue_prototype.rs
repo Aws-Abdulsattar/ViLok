@@ -1,4 +1,4 @@
-//! Issue #130: bounded queue storage reused by the opt-in source engine.
+//! Issue #130: bounded queue storage reused by the approved source engine.
 use crate::decimal::Decimal;
 use std::collections::VecDeque;
 

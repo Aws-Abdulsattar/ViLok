@@ -243,5 +243,66 @@
       "does not match its declared column kind",
       "No steps ran"
     ]
+  },
+  {
+    "name": "approved_matrix_arithmetic",
+    "mode": "run",
+    "source": "set left to matrix of 2 rows and 3 columns filled with 1.25\nset cell 2, 3 of left to -2\nset right to matrix of 3 rows and 2 columns filled with 2\nset product to left matrix multiplied by right matrix\nshow cell 1, 1 of product\nshow cell 2, 2 of product\nset rotated to transpose of left\nshow rows of rotated\nshow columns of rotated\nshow cell 3, 2 of rotated\nset scaled to left matrix scaled by 2\nset totals to left matrix added to scaled matrix\nshow cell 1, 1 of totals\nshow cell 2, 3 of totals\nset cell 1, 1 of totals to 99\nshow cell 1, 1 of left\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "7.5\n1\n3\n2\n-2\n3.75\n-6\n1.25"
+    ]
+  },
+  {
+    "name": "approved_fixed_tuple_unpack_and_task",
+    "mode": "run",
+    "source": "set dimensions to tuple of 12, 8, \"cm\"\nshow position 2 of dimensions\nset width to 0\nset height to 0\nset unit to \"\"\nset width, height, unit from dimensions\nshow width\nshow height\nshow unit\nset measurement to weigh using 12.50\nset weight to 0\nset measure_unit to \"\"\nset weight, measure_unit from measurement\nshow weight\nshow measure_unit\n\ntask weigh using amount as number\n    give back tuple of amount, \"kg\"\nend task\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "8\n12\n8\ncm\n12.5\nkg"
+    ]
+  },
+  {
+    "name": "approved_fixed_tuple_reject_dynamic_position",
+    "mode": "check",
+    "source": "set dimensions to tuple of 12, 8\nset place to 1\nshow position place of dimensions",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": [
+      "positive whole-number literal",
+      "No steps ran"
+    ]
+  },
+  {
+    "name": "approved_ordered_sets",
+    "mode": "run",
+    "source": "set visited to an empty set of text\nadd \"Dhaka\" to visited\nadd \"Dhaka\" to visited\nadd \"Chittagong\" to visited\nremove \"Missing\" from visited\nshow size of visited\nif \"Dhaka\" is in visited\n    show \"found\"\nend if\nremove \"Dhaka\" from visited\nadd \"Dhaka\" to visited\nshow visited\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "2\nfound\nset of text [\"Chittagong\", \"Dhaka\"]"
+    ]
+  },
+  {
+    "name": "approved_fifo_priority_queues",
+    "mode": "run",
+    "source": "set pending to an empty queue of text\nenqueue \"first\" into pending\nenqueue \"second\" into pending\nset first_job to dequeue from pending\nset second_job to dequeue from pending\nshow first_job\nshow second_job\nset jobs to an empty priority queue of text\nenqueue \"draft\" into jobs with priority 1\nenqueue \"proof\" into jobs with priority 3\nenqueue \"cover\" into jobs with priority 3.0\nset urgent to dequeue from jobs\nset later to dequeue from jobs\nset last_job to dequeue from jobs\nshow urgent\nshow later\nshow last_job\ntry\n    set missing to dequeue from jobs\notherwise\n    show \"empty\"\nend try\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "first\nsecond\nproof\ncover\ndraft\nempty"
+    ]
+  },
+  {
+    "name": "approved_all_collection_families_interoperate",
+    "mode": "run",
+    "source": "note The approved source families work together without mutable aliases.\nset grid to matrix of 1 rows and 2 columns filled with 3.25\nset scaled to grid matrix scaled by 2\nset price to cell 1, 2 of scaled\nset prices to an empty dictionary of number\nset key \"coffee\" of prices to price\nset selected to value of key \"coffee\" in prices\nset expenses to table\n    column item as text\n    column amount as number\nend table\nadd row \"coffee\", selected to expenses\nset amount to cell amount of row 1 of expenses\nset quoted to make_quote using amount\nset cost to 0\nset unit to \"\"\nset cost, unit from quoted\nshow cost\nshow unit\nset visited to an empty set of text\nadd unit to visited\nadd unit to visited\nif unit is in visited\n    show size of visited\nend if\nset jobs to an empty priority queue of number\nenqueue 2 into jobs with priority 1\nenqueue cost into jobs with priority 3\nset first_price to dequeue from jobs\nshow first_price\nset tree to nested numbers depth 2 from ((first_price, 7), ())\nshow leaf at 1, 2 of tree\nset precise to big decimal (text from first_price)\nset correction to big decimal \"0.000000000000000000001\"\nshow precise + correction\n\ntask make_quote using value as number\n    give back tuple of value, \"BDT\"\nend task\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "6.5\nBDT\n1\n6.5\n7\n6.500000000000000000001"
+    ]
   }
 ]

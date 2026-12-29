@@ -10,8 +10,10 @@ pub mod nested_collection_prototype;
 pub mod permission;
 pub mod queue_prototype;
 pub mod record;
+pub mod set_prototype;
 pub mod table_prototype;
 pub mod task;
+pub mod tuple_prototype;
 pub mod web;
 
 #[cfg(target_arch = "wasm32")]

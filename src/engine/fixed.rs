@@ -32,6 +32,12 @@ pub(super) struct Fill<'a> {
     pub second: Option<Term<'a>>,
     pub fill: Term<'a>,
 }
+pub(super) enum MatrixOperation<'a> {
+    Transpose(&'a str),
+    Add(&'a str, &'a str),
+    Scale(&'a str, Term<'a>),
+    Multiply(&'a str, &'a str),
+}
 pub(super) struct FixedPosition<'a>(pub Term<'a>, pub Option<Term<'a>>);
 #[derive(Debug)]
 pub(super) struct Fixed {
@@ -169,5 +175,172 @@ impl Fixed {
             .replace_at(offset, item)
             .map(|_| ())
             .map_err(|e| e.to_string().into())
+    }
+}
+
+fn matrix_number(matrix: &Fixed, row: usize, column: usize) -> Result<Decimal, Fault> {
+    match matrix
+        .slots
+        .get(row * matrix.columns + column)
+        .map_err(|e| e.to_string())?
+    {
+        ListElement::Decimal(number) => Ok(*number),
+        _ => Err("A checked matrix cell must contain a number.".into()),
+    }
+}
+
+impl MatrixOperation<'_> {
+    pub(super) fn evaluate(&self, values: &Values<'_>, budget: &RunBudget) -> Result<Fixed, Fault> {
+        let (name, other) = match self {
+            Self::Transpose(name) | Self::Scale(name, _) => (*name, None),
+            Self::Add(name, other) | Self::Multiply(name, other) => (*name, Some(*other)),
+        };
+        let source = lookup(values, name)?.borrow();
+        let other = other
+            .map(|name| lookup(values, name))
+            .transpose()?
+            .map(RefCell::borrow);
+        let (rows, columns, arithmetic_per_cell) = match self {
+            Self::Transpose(_) => (source.columns, source.first, 0),
+            Self::Scale(_, _) => (source.first, source.columns, 1),
+            Self::Add(_, _) => {
+                let b = other.as_ref().expect("checked second matrix");
+                if (source.first, source.columns) != (b.first, b.columns) {
+                    return Err(Fault::skippable(
+                        "Matrix addition needs matching row and column counts.",
+                    ));
+                }
+                (source.first, source.columns, 1)
+            }
+            Self::Multiply(_, _) => {
+                let b = other.as_ref().expect("checked second matrix");
+                if source.columns != b.first {
+                    return Err(Fault::skippable(
+                        "Matrix multiplication needs the left column count to equal the right row count.",
+                    ));
+                }
+                let ops = source
+                    .columns
+                    .checked_mul(2)
+                    .ok_or_else(|| "Matrix work exceeds the host limit.".to_owned())?;
+                (source.first, b.columns, ops)
+            }
+        };
+        let limits = ListLimits::default();
+        let cells = checked_dimensions(
+            rows,
+            columns,
+            MatrixLimits {
+                max_elements: limits.max_elements,
+                ..MatrixLimits::default()
+            },
+        )?;
+        // Bound work before starting. Charge one output cell and each exact arithmetic operation,
+        // including the first addition to zero in a deterministic left-to-right dot product.
+        let steps = arithmetic_per_cell
+            .checked_add(1)
+            .and_then(|n| n.checked_mul(cells))
+            .ok_or_else(|| "Matrix work exceeds the host limit.".to_owned())?;
+        budget.charge_steps(steps).map_err(|e| e.to_string())?;
+        let mut slots = List::new_typed(ElementKind::Decimal, limits, budget);
+        let checked = |e| Fault::skippable(decimal_error(e));
+        for row in 0..rows {
+            for column in 0..columns {
+                let n = match self {
+                    Self::Transpose(_) => matrix_number(&source, column, row)?,
+                    Self::Scale(_, scalar) => matrix_number(&source, row, column)?
+                        .checked_mul(scalar.number(values))
+                        .map_err(checked)?,
+                    Self::Add(_, _) => matrix_number(&source, row, column)?
+                        .checked_add(matrix_number(
+                            other.as_ref().expect("checked second matrix"),
+                            row,
+                            column,
+                        )?)
+                        .map_err(checked)?,
+                    Self::Multiply(_, _) => {
+                        let b = other.as_ref().expect("checked second matrix");
+                        let mut sum = Decimal::from(0);
+                        for k in 0..source.columns {
+                            let product = matrix_number(&source, row, k)?
+                                .checked_mul(matrix_number(b, k, column)?)
+                                .map_err(checked)?;
+                            sum = sum.checked_add(product).map_err(checked)?;
+                        }
+                        sum
+                    }
+                };
+                slots
+                    .add(ListElement::Decimal(n))
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(Fixed {
+            kind: FixedKind::Matrix,
+            first: rows,
+            columns,
+            slots,
+        })
+    }
+}
+
+#[cfg(test)]
+mod arithmetic_tests {
+    use super::*;
+    use crate::list::RunLimits;
+
+    fn populated(budget: &RunBudget) -> Values<'static> {
+        let matrix = Fixed::filled(
+            FixedKind::Matrix,
+            Decimal::from(1),
+            Some(Decimal::from(2)),
+            Value::Number(Decimal::from(1)),
+            budget,
+        )
+        .unwrap();
+        HashMap::from([("grid", Value::Fixed(Rc::new(RefCell::new(matrix))))])
+    }
+
+    #[test]
+    fn failed_partial_result_releases_shared_storage_but_not_work() {
+        let budget = RunBudget::with_limits(RunLimits {
+            max_live_elements: 3,
+            max_live_text_bytes: 0,
+            max_iterations: 100,
+        });
+        let values = populated(&budget);
+        let before = budget.steps();
+        let err = MatrixOperation::Scale("grid", Term::Literal(Value::Number(Decimal::from(2))))
+            .evaluate(&values, &budget)
+            .unwrap_err();
+        assert!(!err.skippable);
+        assert_eq!(budget.live_elements(), 2);
+        assert_eq!(budget.steps() - before, 4);
+        assert_eq!(
+            matrix_number(&lookup(&values, "grid").unwrap().borrow(), 0, 1).unwrap(),
+            Decimal::from(1)
+        );
+        drop(values);
+        assert_eq!(budget.live_elements(), 0);
+    }
+
+    #[test]
+    fn overflow_in_later_cell_is_atomic() {
+        let budget = RunBudget::new();
+        let values = populated(&budget);
+        lookup(&values, "grid")
+            .unwrap()
+            .borrow_mut()
+            .replace(1, Value::Number(Decimal::from(i64::MAX)), &budget)
+            .unwrap();
+        let err = MatrixOperation::Scale("grid", Term::Literal(Value::Number(Decimal::from(2))))
+            .evaluate(&values, &budget)
+            .unwrap_err();
+        assert!(err.skippable);
+        assert_eq!(budget.live_elements(), 2);
+        assert_eq!(
+            matrix_number(&lookup(&values, "grid").unwrap().borrow(), 0, 1).unwrap(),
+            Decimal::from(i64::MAX)
+        );
     }
 }

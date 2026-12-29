@@ -355,3 +355,19 @@ Use `set prices to an empty dictionary of number` (also `text` or `boolean`). `s
 ## Approved typed tables
 
 A table is declared with `set expenses to table`, one or more `column item as text` / `column amount as number` / `column paid as boolean` lines, then `end table`. Use `add row "Coffee", 250, yes to expenses`, `cell amount of row 1 of expenses` as a scalar expression, `set cell amount of row 1 of expenses to 275`, `remove row 1 from expenses`, and `rows of expenses` as a Number count. The schema is fixed and rows are ordered and one-based. All column kinds, row arities and names are checked before running, and invalid positions are recoverable data errors. Shared resource and cell/table limits stop execution; whole-table aliases, equality and external capabilities are excluded. See [the source design](design/table-source.md).
+
+## Approved matrix arithmetic
+
+Declare a new result with `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, or `set product to left matrix multiplied by right matrix`. Inputs are numeric matrices; scaling uses a Number literal or name. Addition requires equal shapes, multiplication requires the left column count to match the right row count, and transpose swaps dimensions. Every intermediate operation is checked exact Decimal arithmetic. Numeric overflow and incompatible shapes are recoverable data failures, unlike shared storage/work exhaustion. The result does not alias its inputs. [Design](design/matrix-arithmetic.md).
+
+## Approved fixed tuples
+
+A tuple is created with `tuple of 12, 8, "cm"`; each of two to eight ordered fields is a scalar literal or scalar name (text, Number or boolean). Read with `position 2 of dimensions` using a one-based whole-number literal. `set width, height, unit from dimensions` assigns distinct already-declared mutable scalar slots of the same ordered kinds; validation and work preflight happen before any assignment. Tuple values are immutable and exact. Tuple tasks may use `give back tuple of amount, "kg"`; all checked return paths must agree in arity and ordered kinds. Shared storage and work limits apply. [Design](design/bounded-tuples.md).
+
+## Approved scalar ordered sets
+
+Use `set visited to an empty set of text` (or number/boolean), `add "Dhaka" to visited`, `remove "Dhaka" from visited`, `show size of visited`, `show visited` and `if "Dhaka" is in visited`. Exact equality, insertion order, duplicate insertion and absent deletion no-op. The whole set cannot be copied or passed. Shared work and storage limits terminate the run. See [set design](sets.md).
+
+## Approved bounded queues
+
+Declare `set pending to an empty queue of text` (or number/boolean), `enqueue "first" into pending`, and `set next to dequeue from pending`. The separate priority form is `set jobs to an empty priority queue of text` with `enqueue "cover" into jobs with priority 3`. FIFO removes the oldest entry; priority removal orders higher exact Number first, breaking ties by insertion order. Queues retain their declared kind; empty dequeue is a recoverable data failure, resource bounds are fatal. No aliases or host capabilities. [Queue design](design/bounded-queues.md).

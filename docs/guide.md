@@ -87,6 +87,54 @@ remove row 1 from expenses
 
 Table columns have fixed names and kinds (text, number or boolean). Add one value for each column, in order. Row numbers start at one and deleting a row shifts later rows. Read or update one cell by its column and row. `rows of` counts rows. See [the table design and ledger example](design/table-source.md).
 
+## Calculate with matrices
+
+After declaring numeric matrices, use `set rotated to transpose of grid`, `set totals to left matrix added to right matrix`, `set scaled to grid matrix scaled by 2`, or `set product to left matrix multiplied by right matrix`. Results have a fresh name and never change the input matrices. Addition needs equal shapes, multiplication needs matching inner dimensions, and scaling accepts an ordinary Number. [Example and bounds](design/matrix-arithmetic.md).
+
+## Keep several different values together
+
+```vilok
+set dimensions to tuple of 12, 8, "cm"
+show position 2 of dimensions
+set width to 0
+set height to 0
+set unit to ""
+set width, height, unit from dimensions
+show unit
+```
+
+A tuple has two to eight fixed scalar positions. The position number must be a literal; unpack uses existing, distinct targets of matching kinds. A task can return a tuple with `give back tuple of amount, "kg"`. [Runnable example](design/tuple-source.vilok).
+
+## Keep unique values in a set
+
+```vilok
+set visited to an empty set of text
+add "Dhaka" to visited
+add "Dhaka" to visited
+show size of visited
+if "Dhaka" is in visited
+    show visited
+end if
+remove "Dhaka" from visited
+```
+
+Choose text, number or boolean. Sets preserve insertion order, ignore duplicates and treat missing removals as no-ops. [Set details](sets.md).
+
+## Process queued items
+
+```vilok
+set pending to an empty queue of text
+enqueue "first" into pending
+set next to dequeue from pending
+show next
+set jobs to an empty priority queue of text
+enqueue "cover" into jobs with priority 3
+set urgent to dequeue from jobs
+show urgent
+```
+
+Queues hold one scalar kind, use a fresh scalar result name, and remove oldest first (or highest priority first with stable ties). [Queue details](design/bounded-queues.md).
+
 ## Build a reusable report
 
 ```text
