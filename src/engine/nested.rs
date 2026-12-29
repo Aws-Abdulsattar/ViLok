@@ -131,6 +131,11 @@ impl Nested {
             _storage: storage,
         })
     }
+    /// Shared immutable access for the bounded JSON formatter.
+    pub(super) fn json_root(&self) -> &model::CollectionValue {
+        &self.root
+    }
+
     pub fn len(&self) -> usize {
         self.root.len()
     }

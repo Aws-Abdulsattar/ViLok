@@ -441,6 +441,7 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     // The approved feature-selected gallery programs each add one searchable entry and
     // one Try in Playground link, including independently enabled builds.
     let promoted_examples = [
+        ("pure-library", cfg!(feature = "candidate-library")),
         (
             "fixed-collections",
             cfg!(feature = "candidate-fixed-collections"),

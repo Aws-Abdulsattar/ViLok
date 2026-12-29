@@ -1,5 +1,10 @@
 mod big_decimal;
 mod dictionary;
+mod library;
+mod library_csv;
+mod library_json;
+mod library_text;
+mod library_units;
 mod nested;
 mod parser;
 mod queue;
@@ -26,6 +31,7 @@ use std::rc::Rc;
 enum Kind {
     Number,
     BigDecimal,
+    Quantity,
     Text,
     Boolean,
     List(ElementKind),
@@ -43,6 +49,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
     match kind {
         Kind::Number => "number",
         Kind::BigDecimal => "big decimal",
+        Kind::Quantity => "quantity",
         Kind::Text => "text",
         Kind::Boolean => "boolean",
         Kind::List(ElementKind::Text) => "list of text",
@@ -63,6 +70,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
 enum Value {
     Number(Decimal),
     BigDecimal(Rc<BigDecimal>),
+    Quantity(Rc<library_units::QuantityValue>),
     Text(Rc<str>),
     Boolean(bool),
     List(Rc<RefCell<List<ListElement>>>),
@@ -81,6 +89,7 @@ impl Value {
         match self {
             Self::Number(_) => Kind::Number,
             Self::BigDecimal(_) => Kind::BigDecimal,
+            Self::Quantity(_) => Kind::Quantity,
             Self::Text(_) => Kind::Text,
             Self::Boolean(_) => Kind::Boolean,
             Self::List(list) => Kind::List(
@@ -112,6 +121,9 @@ impl Value {
             Self::BigDecimal(_) => {
                 Err("The big decimal text exceeds the host's value size limit.".into())
             }
+            Self::Quantity(value) => value
+                .display(limit, &budget.lists)
+                .map_err(|fault| fault.why),
             Self::Boolean(value) => Ok(if *value { "yes" } else { "no" }.to_string()),
             Self::List(list) => list
                 .borrow()
@@ -177,6 +189,7 @@ enum Sign {
 
 enum Expression<'a> {
     Single(Term<'a>),
+    LibraryCall(&'a str, Vec<Term<'a>>),
     TypeOf(Kind),
     Chain(Sign, Vec<Expression<'a>>),
     BigFromText(Box<Expression<'a>>),
@@ -651,6 +664,9 @@ impl Expression<'_> {
         match self {
             Self::Chain(_, _) | Self::BigChain(_, _) => unreachable!("chain dispatch"),
             Self::Single(term) => Ok(term.get(values)),
+            Self::LibraryCall(name, terms) => {
+                library::call(name, terms, values, value_limit, list_budget)
+            }
             Self::TupleMake(terms, shape) => {
                 let mut fields = Vec::new();
                 fields
@@ -1579,6 +1595,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Dictionary(_) => Err("An ordinary list cannot hold a dictionary.".into()),
         Value::Queue(_) => Err("An ordinary list cannot hold a queue.".into()),
         Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
+        Value::Quantity(_) => Err("A list cannot hold quantities.".into()),
         Value::Fixed(_) => Err("A list cannot hold a fixed collection.".into()),
         Value::List(_) => Err("Lists cannot contain other lists.".into()),
         Value::Record(_) => Err("Lists cannot contain records yet.".into()),
@@ -1600,6 +1617,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::Number(number) => Ok(RecordValue::decimal(number)),
         Value::Boolean(value) => Ok(RecordValue::boolean(value)),
         Value::BigDecimal(_)
+        | Value::Quantity(_)
         | Value::Nested(_)
         | Value::Table(_)
         | Value::Tuple(_)

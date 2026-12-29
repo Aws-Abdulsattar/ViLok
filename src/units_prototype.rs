@@ -352,8 +352,17 @@ impl Quantity {
             .unscaled
             .checked_mul(b.value.unscaled)
             .ok_or_else(|| UnitError::new("area multiplication overflow"))?;
+        // Both factors already obey MAX_SCALE, so this intermediate has at
+        // most 24 places. Normalize trailing zeroes before the result limit.
+        // Exact products with canonical scale <= MAX_SCALE must not be
+        // rejected just because the intermediate coefficient has extra zeroes.
         let scale = a.value.scale + b.value.scale;
-        let value = Decimal::new(prod, scale)?;
+        let normalized = Decimal {
+            unscaled: prod,
+            scale,
+        }
+        .normalize();
+        let value = Decimal::new(normalized.unscaled, normalized.scale)?;
         Ok(Self {
             value,
             unit: Unit::SquareMetre,

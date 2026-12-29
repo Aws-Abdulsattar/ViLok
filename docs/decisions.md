@@ -234,3 +234,29 @@ These are Claude's observations, not Sajid's decisions.
 - Why:
 - What was ruled out:
 ```
+ 
+## Pure standard-library calls, typed conversion and quantities
+
+- Date: 2026-12-29
+- Decision: Sajid approved all four pure library designs with the single
+  literal qualified call form `set result to library text.find using source, needle`
+  (or `show library ... using ...`); exact checked positional inputs, a closed
+  built-in catalog 1.0.0, no runtime registration or host access. New calls are
+  complete set/show expressions. Existing names and user-task syntax are
+  preserved; no new global reserved words.
+- Text: exact Unicode scalar search and inclusive slice, prefix/suffix,
+  contains, trim, length, literal wildcard matching with the approved escape
+  convention, and line splitting/joining with CRLF-to-LF normalization only.
+- JSON: explicitly typed scalar, homogeneous list/dictionary, and nested list
+  parse/format operations; ordinary exact Number, sorted object keys, null,
+  duplicate keys, incompatible shapes and malformed input rejected.
+- CSV: required checked header, exact scalar types, quoted in-memory text;
+  parse copies the schema of a named table into a fresh independent result.
+- Units: distinct immutable quantity kind, explicitly named supported units,
+  exact checked conversion/arithmetic within the prototype's 12-place bound,
+  no implicit Number coercion or silent rounding, no undefined absolute
+  temperature arithmetic. Shared budgets terminate rather than truncate.
+- Compatibility: normal builds enable `candidate-library`, retaining the
+  explicit `--no-default-features` opt-out. No package version, host permission,
+  dependency or JavaScript changes.
+- See [approved function catalog and example](design/pure-library-source.md).

@@ -126,6 +126,11 @@ impl Table {
         &self.rows
     }
 
+    /// Consume the checked model without copying rows or schema.
+    pub fn into_parts(self) -> (Vec<Column>, Vec<Vec<Cell>>) {
+        (self.schema, self.rows)
+    }
+
     pub fn row_count(&self) -> usize {
         self.rows.len()
     }
@@ -395,6 +400,21 @@ fn is_exact_decimal(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn consuming_table_retains_schema_and_rows() {
+        let schema = vec![Column {
+            name: "item".into(),
+            kind: ColumnKind::Text,
+        }];
+        let mut table = Table::empty(schema.clone(), TableBudget::default()).unwrap();
+        table
+            .add_row(vec![Cell::Text("tea".into())], TableBudget::default())
+            .unwrap();
+        let (actual_schema, rows) = table.into_parts();
+        assert_eq!(actual_schema, schema);
+        assert_eq!(rows, vec![vec![Cell::Text("tea".into())]]);
+    }
 
     fn expense_schema() -> Vec<Column> {
         vec![

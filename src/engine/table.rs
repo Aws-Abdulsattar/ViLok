@@ -114,6 +114,97 @@ impl Table {
         })
     }
 
+    /// Borrow the contributor model without exposing it as a language alias.
+    pub(super) fn csv_model(&self) -> &model::Table {
+        &self.model
+    }
+
+    /// Consume a temporary parsed model, normalize all numeric cells to the
+    /// language Number, claim retained storage before constructing the result,
+    /// and leave all reservations untouched on failure.
+    pub(super) fn from_csv_model(
+        parsed: model::Table,
+        budget: &RunBudget,
+        work: &mut usize,
+        work_limit: usize,
+    ) -> Result<Self, Fault> {
+        let (schema, mut data) = parsed.into_parts();
+        let limits = model::TableBudget {
+            max_work: work_limit,
+            ..Default::default()
+        };
+        let schema_bytes = schema
+            .iter()
+            .try_fold(0usize, |sum, column| sum.checked_add(column.name.len()))
+            .filter(|&n| n <= limits.max_bytes)
+            .ok_or_else(|| Fault::from("CSV table schema exceeds its byte limit."))?;
+        let spend = |work: &mut usize, units| {
+            crate::csv_prototype::spend_work(work, work_limit, units).map_err(Fault::from)
+        };
+        spend(
+            work,
+            schema_bytes
+                .saturating_add(schema.len())
+                .saturating_mul(schema.len()),
+        )?;
+        let schema_claim = budget
+            .claim_storage(schema.len(), schema_bytes)
+            .map_err(|e| e.to_string())?;
+        let mut bytes = schema_bytes;
+        let mut rows = Vec::new();
+        rows.try_reserve_exact(data.len())
+            .map_err(|_| Fault::from("Could not reserve imported table rows."))?;
+        for row in &mut data {
+            let mut row_bytes = 0usize;
+            for cell in row.iter_mut() {
+                spend(work, cell_bytes(cell).max(1))?;
+                if let model::Cell::Text(raw) = cell
+                    && raw
+                        .chars()
+                        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                {
+                    return Err(Fault::skippable(
+                        "CSV text contains an unsupported control character.",
+                    ));
+                }
+                if let model::Cell::Number(raw) = cell {
+                    let value = Decimal::parse(raw).map_err(|_| {
+                        Fault::skippable(
+                            "A CSV number is outside the ordinary Number range or precision.",
+                        )
+                    })?;
+                    *raw = value.to_string();
+                    spend(work, raw.len().max(1))?;
+                }
+                row_bytes = row_bytes
+                    .checked_add(cell_bytes(cell))
+                    .ok_or_else(|| Fault::from("CSV row exceeds its byte limit."))?;
+            }
+            bytes = bytes
+                .checked_add(row_bytes)
+                .filter(|&n| n <= limits.max_bytes)
+                .ok_or_else(|| Fault::from("CSV table exceeds its byte limit."))?;
+            let claim = budget
+                .claim_storage(row.len().saturating_add(1), row_bytes)
+                .map_err(|e| e.to_string())?;
+            rows.push((claim, row_bytes));
+        }
+        let mut model = model::Table::empty(schema, limits)
+            .map_err(|_| Fault::from("CSV table schema exceeds its storage limit."))?;
+        model
+            .add_rows_with_work(data, limits, work)
+            .map_err(Fault::from)?;
+        // Later source operations use normal per-table bounds and the shared
+        // run ledger, not the temporary import's remaining work ceiling.
+        Ok(Self {
+            model,
+            _schema_claim: schema_claim,
+            rows,
+            bytes,
+            limits: model::TableBudget::default(),
+        })
+    }
+
     pub fn row_count(&self) -> usize {
         self.rows.len()
     }
