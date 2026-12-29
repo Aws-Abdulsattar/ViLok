@@ -208,3 +208,12 @@ fn duration_precision_and_range_boundaries_fail_without_rounding() {
             .contains("exceeds max precision")
     );
 }
+
+#[test]
+fn exact_area_product_normalizes_before_precision_check() {
+    let a = Quantity::new(Decimal::new(25, 7).unwrap(), Unit::Metre);
+    let b = Quantity::new(Decimal::new(4, 7).unwrap(), Unit::Metre);
+    let area = a.mul_length(b).unwrap();
+    assert_eq!(area.unit, Unit::SquareMetre);
+    assert_eq!(area.value.format_canonical(), "0.000000000001");
+}
