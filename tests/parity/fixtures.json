@@ -294,5 +294,15 @@
     "expected_contains": [
       "first\nsecond\nproof\ncover\ndraft\nempty"
     ]
+  },
+  {
+    "name": "approved_all_collection_families_interoperate",
+    "mode": "run",
+    "source": "note The approved source families work together without mutable aliases.\nset grid to matrix of 1 rows and 2 columns filled with 3.25\nset scaled to grid matrix scaled by 2\nset price to cell 1, 2 of scaled\nset prices to an empty dictionary of number\nset key \"coffee\" of prices to price\nset selected to value of key \"coffee\" in prices\nset expenses to table\n    column item as text\n    column amount as number\nend table\nadd row \"coffee\", selected to expenses\nset amount to cell amount of row 1 of expenses\nset quoted to make_quote using amount\nset cost to 0\nset unit to \"\"\nset cost, unit from quoted\nshow cost\nshow unit\nset visited to an empty set of text\nadd unit to visited\nadd unit to visited\nif unit is in visited\n    show size of visited\nend if\nset jobs to an empty priority queue of number\nenqueue 2 into jobs with priority 1\nenqueue cost into jobs with priority 3\nset first_price to dequeue from jobs\nshow first_price\nset tree to nested numbers depth 2 from ((first_price, 7), ())\nshow leaf at 1, 2 of tree\nset precise to big decimal (text from first_price)\nset correction to big decimal \"0.000000000000000000001\"\nshow precise + correction\n\ntask make_quote using value as number\n    give back tuple of value, \"BDT\"\nend task\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "6.5\nBDT\n1\n6.5\n7\n6.500000000000000000001"
+    ]
   }
 ]
