@@ -3,6 +3,7 @@ mod dictionary;
 mod nested;
 mod parser;
 mod queue;
+mod table;
 use crate::big_decimal_prototype::{BigDecimal, Limits as BigLimits};
 use big_decimal::{EvalBudget, big_fault};
 mod fixed;
@@ -30,6 +31,7 @@ enum Kind {
     Nested(nested::Shape),
     Queue(queue::Shape),
     Dictionary(ElementKind),
+    Table,
     Record,
 }
 
@@ -46,6 +48,7 @@ fn kind_name_for_inspection(kind: Kind) -> &'static str {
         Kind::Nested(_) => "nested collection",
         Kind::Queue(shape) => shape.description(),
         Kind::Dictionary(_) => "dictionary",
+        Kind::Table => "table",
         Kind::Record => "record",
     }
 }
@@ -62,6 +65,7 @@ enum Value {
     Nested(Rc<nested::Nested>),
     Queue(Rc<RefCell<queue::Queue>>),
     Dictionary(Rc<RefCell<dictionary::Dictionary>>),
+    Table(Rc<RefCell<table::Table>>),
 }
 
 impl Value {
@@ -80,6 +84,7 @@ impl Value {
             Self::Nested(v) => Kind::Nested(v.shape),
             Self::Queue(v) => Kind::Queue(v.borrow().shape),
             Self::Dictionary(v) => Kind::Dictionary(v.borrow().kind),
+            Self::Table(_) => Kind::Table,
             Self::Record(_) => Kind::Record,
         }
     }
@@ -103,6 +108,9 @@ impl Value {
                 .display_within(limit)
                 .map_err(|error| error.to_string()),
             Self::Nested(_) => Err("Read a scalar leaf from the nested collection.".into()),
+            Self::Table(_) => {
+                Err("Read a table cell or row count before using a table as a value.".into())
+            }
             Self::Dictionary(_) => {
                 Err("Read a key or a list of keys before using a dictionary as a value.".into())
             }
@@ -169,6 +177,8 @@ enum Expression<'a> {
     NestedLeaf(&'a str, Vec<Term<'a>>),
     FixedGet(&'a str, Box<FixedPosition<'a>>),
     FixedExtent(&'a str, bool),
+    TableCell(&'a str, &'a str, Box<Term<'a>>),
+    TableRows(&'a str),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
     ListEnd(&'a str, bool),
@@ -289,6 +299,10 @@ enum Action<'a> {
     DictionaryRemove(&'a str, Term<'a>),
     DictionaryKeys(&'a str, &'a str),
     DictionaryCount(&'a str, &'a str),
+    TableCreate(&'a str, Vec<(&'a str, Kind)>),
+    TableAdd(&'a str, Vec<Expression<'a>>),
+    TableUpdate(&'a str, &'a str, Box<(Term<'a>, Expression<'a>)>),
+    TableRemove(&'a str, Term<'a>),
     Keep(&'a str, Expression<'a>),
     RecordCreate(&'a str, Vec<RecordEntry<'a>>),
     RecordSet(&'a str, &'a str, Expression<'a>),
@@ -685,6 +699,15 @@ impl Expression<'_> {
                     &list_budget.lists,
                 )?;
                 Ok(Value::Fixed(Rc::new(RefCell::new(fixed))))
+            }
+            Self::TableCell(name, column, row) => table::lookup(values, name)?.borrow().get(
+                row.number(values),
+                column,
+                &list_budget.lists,
+            ),
+            Self::TableRows(name) => {
+                let count = table::lookup(values, name)?.borrow().row_count();
+                Ok(Value::Number(Decimal::from(count as i64)))
             }
             Self::FixedGet(name, position) => {
                 let fixed = fixed::lookup(values, name)?.borrow();
@@ -1498,6 +1521,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Number(number) => Ok(ListElement::decimal(number)),
         Value::Boolean(value) => Ok(ListElement::boolean(value)),
         Value::Nested(_) => Err("An ordinary list cannot hold nested collections.".into()),
+        Value::Table(_) => Err("An ordinary list cannot hold a table.".into()),
         Value::Dictionary(_) => Err("An ordinary list cannot hold a dictionary.".into()),
         Value::Queue(_) => Err("An ordinary list cannot hold a queue.".into()),
         Value::BigDecimal(_) => Err("Lists cannot contain big decimals yet.".into()),
@@ -1523,6 +1547,7 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
         Value::Boolean(value) => Ok(RecordValue::boolean(value)),
         Value::BigDecimal(_)
         | Value::Nested(_)
+        | Value::Table(_)
         | Value::Dictionary(_)
         | Value::Queue(_)
         | Value::Fixed(_)
@@ -2461,6 +2486,49 @@ impl<'a> Run<'a, '_> {
             skippable: fault.skippable,
         };
         match action {
+            Action::TableCreate(name, columns) => {
+                self.prepare_value(name).map_err(|why| fail(why.into()))?;
+                let table = table::Table::new(columns, &self.list_budget.lists).map_err(fail)?;
+                self.values
+                    .insert(name, Value::Table(Rc::new(RefCell::new(table))));
+            }
+            Action::TableAdd(name, expressions) => {
+                let mut values = Vec::new();
+                values
+                    .try_reserve_exact(expressions.len())
+                    .map_err(|_| fail("Could not reserve row values.".into()))?;
+                for expression in expressions {
+                    values.push(
+                        expression
+                            .evaluate(&self.values, self.value_limit, &self.list_budget)
+                            .map_err(fail)?,
+                    );
+                }
+                table::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow_mut()
+                    .add(values, &self.list_budget.lists)
+                    .map_err(fail)?;
+            }
+            Action::TableUpdate(name, column, parts) => {
+                let (row, expression) = parts.as_ref();
+                let row = row.number(&self.values);
+                let value = expression
+                    .evaluate(&self.values, self.value_limit, &self.list_budget)
+                    .map_err(fail)?;
+                table::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow_mut()
+                    .update(row, column, value, &self.list_budget.lists)
+                    .map_err(fail)?;
+            }
+            Action::TableRemove(name, row) => {
+                table::lookup(&self.values, name)
+                    .map_err(fail)?
+                    .borrow_mut()
+                    .remove(row.number(&self.values), &self.list_budget.lists)
+                    .map_err(fail)?;
+            }
             Action::DictionaryCreate(name, kind) => {
                 self.set_value(
                     name,
