@@ -394,6 +394,7 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         Some(Kind::Fixed(_)) => Err(format!(
             "'{name}' has a fixed shape, not a list. Read or replace a single entry."
         )),
+        Some(Kind::Quantity) => Err("A quantity is not a list.".into()),
         Some(Kind::Record) => Err(format!(
             "'{name}' is a record, not a list. Set it with 'list of' first."
         )),
@@ -417,7 +418,8 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
         | Kind::Fixed(_)
         | Kind::List(_)
         | Kind::Record
-        | Kind::BigDecimal => None,
+        | Kind::BigDecimal
+        | Kind::Quantity => None,
     }
 }
 
@@ -447,6 +449,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Text => "text",
         Kind::Number => "numbers",
         Kind::BigDecimal => "big decimals",
+        Kind::Quantity => "quantities",
         Kind::Boolean => "yes or no values",
         Kind::List(_) => "lists",
         Kind::Fixed(kind) => kind.description(),
@@ -465,6 +468,7 @@ fn kind_name_with_article(kind: Kind) -> &'static str {
         Kind::Text => "text",
         Kind::Number => "a number",
         Kind::BigDecimal => "a big decimal",
+        Kind::Quantity => "a quantity",
         Kind::Boolean => "a yes/no value",
         Kind::List(_) => "a list",
         Kind::Fixed(kind) => kind.description(),
@@ -2304,6 +2308,9 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
             kind_name(right_kind)
         ));
     }
+    if left_kind == Kind::Quantity {
+        return Err("Read a quantity magnitude and unit explicitly before comparing.".into());
+    }
     if matches!(left_kind, Kind::List(_)) {
         return Err("Compare numbers, text or yes/no values. Lists cannot be compared yet.".into());
     }
@@ -3856,6 +3863,73 @@ impl<'a> Parser<'a> {
     }
 
     #[inline(never)]
+    fn parse_library_action(
+        &mut self,
+        _line: usize,
+        tokens: &[&'a str],
+        names: &mut Names<'a>,
+        _depth: usize,
+    ) -> Result<Action<'a>, String> {
+        if !cfg!(feature = "candidate-library") {
+            return Err("This build has opted out of the pure library.".into());
+        }
+        let (target, function, rest) = match tokens {
+            ["set", name, "to", "library", function, "using", rest @ ..] =>
+                (Some(*name), *function, rest),
+            ["show", "library", function, "using", rest @ ..] => (None, *function, rest),
+            _ => return Err("Write 'set result to library text.length using value'.".into()),
+        };
+        let (parameters, result) = library::signature(function)
+            .ok_or_else(|| format!("Unknown pure library function '{function}' (catalog {}).", library::VERSION))?;
+        if rest.len() != parameters.len().saturating_mul(2).saturating_sub(1) {
+            return Err(format!("'{function}' needs exactly {} comma-separated values.", parameters.len()));
+        }
+        let mut args = Vec::new();
+        for (index, expected) in parameters.iter().enumerate() {
+            if index > 0 && rest[index * 2 - 1] != "," {
+                return Err("Separate library inputs with commas.".into());
+            }
+            let word = rest[index * 2];
+            // These are read-only borrowed inputs, not general container aliases.
+            let (value, actual) = if matches!(expected, Kind::Dictionary(_) | Kind::Nested(_) | Kind::Table) {
+                let actual = names.get(word).copied()
+                    .ok_or_else(|| "Supply the name of a checked collection.".to_string())?;
+                (Term::Name(word), actual)
+            } else {
+                term(word, names)?
+            };
+            if actual != *expected {
+                return Err(format!("Input {} of '{function}' needs {}, not {}.",
+                    index + 1, kind_name_with_article(*expected), kind_name_with_article(actual)));
+            }
+            args.push(value);
+        }
+        let value = Expression::LibraryCall(function, args);
+        if let Some(name) = target {
+            self.reject_constant(names, name)?;
+            self.reject_iteration_replacement(name)?;
+            if matches!(result, Kind::Table | Kind::Dictionary(_) | Kind::Nested(_))
+                && names.contains_key(name)
+            {
+                return Err("Choose a fresh name for this new collection.".into());
+            }
+            if result == Kind::Table {
+                let schema = table_schema(names, rest[2])?.to_vec();
+                define(names, name, result)?;
+                names.table_columns.insert(name, schema);
+            } else {
+                define(names, name, result)?;
+            }
+            Ok(Action::Set(name, value))
+        } else {
+            if matches!(result, Kind::Table | Kind::Dictionary(_) | Kind::Nested(_)) {
+                return Err("Store this new collection in a name before reading its values.".into());
+            }
+            Ok(Action::Show(value))
+        }
+    }
+
+    #[inline(never)]
     fn parse_simple_action(
         &mut self,
         line: usize,
@@ -4256,7 +4330,8 @@ impl<'a> Parser<'a> {
                     | Kind::Fixed(_)
                     | Kind::List(_)
                     | Kind::Record
-                    | Kind::BigDecimal => {
+                    | Kind::BigDecimal
+                    | Kind::Quantity => {
                         return Err("Only scalar lists can be mapped yet.".into());
                     }
                 };
@@ -4311,7 +4386,8 @@ impl<'a> Parser<'a> {
                     | Kind::Fixed(_)
                     | Kind::List(_)
                     | Kind::Record
-                    | Kind::BigDecimal => {
+                    | Kind::BigDecimal
+                    | Kind::Quantity => {
                         return Err("Only scalar lists can be filtered yet.".into());
                     }
                 };
@@ -4668,6 +4744,9 @@ impl<'a> Parser<'a> {
             // Select the method before calling it: separate Result<Action>
             // temporaries for every match arm otherwise inflate recursive frames.
             let parse: StatementParser<'a> = match tokens.as_slice() {
+                ["set", _, "to", "library", function, ..]
+                | ["show", "library", function, ..] if function.contains('.') =>
+                    Self::parse_library_action,
                 ["if", ..] => Self::parse_if_action,
                 ["try", ..] => Self::parse_try_action,
                 ["count", "from", ..] | ["repeat", "each", _, "from", ..] => {
