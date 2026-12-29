@@ -89,6 +89,17 @@ replace item 2 of groceries with "wholegrain bread"
 remove item 3 from groceries
 show groceries"#,
     },
+    #[cfg(feature = "candidate-library")]
+    Example {
+        id: "pure-library",
+        category: "Practical examples",
+        title: "Pure standard-library workflow",
+        difficulty: "Intermediate",
+        description: "Find Unicode text, scale an exact quantity, convert a JSON dictionary, and import an independent typed CSV table.",
+        expected: "Prints positions, measurement, canonical JSON and independent expense values.",
+        default_input: "",
+        code: include_str!("../../docs/design/pure-library-source.vilok"),
+    },
     #[cfg(feature = "candidate-fixed-collections")]
     Example {
         id: "fixed-collections",

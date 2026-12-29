@@ -4,6 +4,8 @@ Last checked on 2026-12-29 against merged main and the approved source promotion
 
 For the eight settled grammar choices and remaining prototype integration order, see [the approved table](design/core-candidates.md). These choices are recorded in [decisions](decisions.md#core-grammar). The additional fixed-shape collections, immutable nested values and separate BigDecimal kind were approved separately on December 29; [their decision](decisions.md#fixed-shapes-immutable-nested-collections-and-explicit-bigdecimal) enables them in normal builds. No release version has changed. Historical branch notes below predate the decision.
 
+The approved pure standard-library catalog provides source-level text, JSON, CSV and exact quantity conversion, with the same Rust interpreter and shared limits in terminal and browser. See [catalog and runnable example](design/pure-library-source.md).
+
 Fixed heterogeneous tuples are approved source: checked shape, scalar projection, atomic unpack and task returns. The original isolated prototype remains tested.
 
 ## Shared work

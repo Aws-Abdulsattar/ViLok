@@ -1,0 +1,37 @@
+note Pure in-memory library calls use checked types and explicit units.
+set name_text to "café"
+set position_index to library text.find using name_text, "é"
+show position_index
+set matched to library text.matches using name_text, "ca?é"
+show matched
+set lines to list of "alpha", "", "omega"
+set joined to library text.join_lines using lines
+set again to library text.split_lines using joined
+show length of again
+
+set flour to library units.quantity using 500, "g"
+set doubled to library units.scale using flour, 2
+set kilos to library units.convert using doubled, "kg"
+set magnitude to library units.magnitude using kilos
+show magnitude
+
+set prices to an empty dictionary of number
+set key "tea" of prices to 12.50
+set key "coffee" of prices to 250
+set encoded to library json.format_number_dictionary using prices
+show encoded
+set decoded to library json.parse_number_dictionary using encoded
+show value of key "tea" in decoded
+
+set expenses to table
+    column item as text
+    column amount as number
+    column paid as boolean
+end table
+add row "Tea, Masala", 12.50, yes to expenses
+set csv_text to library csv.format using expenses
+set imported to library csv.parse using csv_text, expenses
+show cell item of row 1 of imported
+show cell amount of row 1 of imported
+set cell amount of row 1 of imported to 99
+show cell amount of row 1 of expenses

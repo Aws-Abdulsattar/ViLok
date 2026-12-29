@@ -31,6 +31,7 @@ not implemented. Approval lives only in [decisions.md](decisions.md).
 | Ordered scalar sets | Approved exact unique values, insertion-order display, membership, addition and removal ([details](sets.md)) |
 | Typed dictionaries | Approved source grammar with homogeneous scalar values, exact text keys, checked reads/updates/deletion and ordered snapshots ([details](design/bounded-dictionaries.md)) |
 | High-precision numbers | Separate BigDecimal kind, explicit text conversion and division precision; [approved grammar](design/big-decimal.md) |
+| Pure standard library | Closed checked qualified calls for Unicode text, typed JSON, typed CSV tables, and exact dimensional quantities ([catalog](design/pure-library-source.md)) |
 
 Compatibility: `count from ... to ... as place` remains accepted by the approved numeric-range decision. `stop repeating` and `skip this item` are implemented aliases, not canonical teaching syntax.
 
