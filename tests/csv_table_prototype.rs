@@ -193,3 +193,21 @@ fn terminal_line_ending_is_not_an_empty_record() {
         );
     }
 }
+
+#[test]
+fn raw_csv_limit_cannot_be_reclassified_as_a_row_width_error() {
+    let limits = CsvLimits {
+        max_columns: 3,
+        max_rows: 1,
+        ..Default::default()
+    };
+    for source in [
+        "item,amount,paid,extra",
+        "item,amount,paid\nTea,1,true,extra",
+        "item,amount,paid\r\nTea,1,true,extra\r\n",
+        "item,amount,paid\nTea,1,true\nCoffee,2,false",
+    ] {
+        let failure = parse_table(source, schema(), limits).unwrap_err();
+        assert!(failure.contains("limit"), "{source}: {failure}");
+    }
+}

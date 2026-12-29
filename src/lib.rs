@@ -1,6 +1,8 @@
 pub mod big_decimal_prototype;
 pub mod budget;
 pub mod checker;
+pub mod csv_prototype;
+pub mod csv_table_prototype;
 pub mod decimal;
 pub mod engine;
 pub mod failure;

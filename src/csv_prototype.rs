@@ -282,6 +282,8 @@ fn push_checked(
             max_bytes
         ));
     }
+    out.try_reserve(ch.len_utf8())
+        .map_err(|_| "not enough memory to format CSV text".to_string())?;
     out.push(ch);
     Ok(())
 }
@@ -314,6 +316,8 @@ fn append_escaped_field(
                 limits.max_bytes
             ));
         }
+        out.try_reserve(field.len())
+            .map_err(|_| "not enough memory to format CSV field".to_string())?;
         out.push_str(field);
         return Ok(());
     }
@@ -412,34 +416,42 @@ fn parse_raw_rows(
                 ));
             }
             ',' => {
-                row.push(std::mem::take(&mut cell));
-                if row.len() > limits.max_columns {
+                // A separator requires another field after the current one.
+                // Reject it before retaining a field beyond the column budget.
+                if row.len().saturating_add(1) >= limits.max_columns {
                     return Err(format!(
                         "row {}: column count exceeds limit {}",
                         line_num, limits.max_columns
                     ));
                 }
+                row.try_reserve(1)
+                    .map_err(|_| "not enough memory to parse CSV fields".to_string())?;
+                row.push(std::mem::take(&mut cell));
                 field_started = false;
                 after_closing_quote = false;
                 i += step;
             }
             '\r' if bytes.get(i + 1) == Some(&b'\n') => {
-                row.push(std::mem::take(&mut cell));
-                rows.push(std::mem::take(&mut row));
-                if rows.len() > limits.max_rows.saturating_add(1) {
-                    return Err(format!("csv row count exceeds limit {}", limits.max_rows));
-                }
+                finish_raw_row(
+                    &mut rows,
+                    &mut row,
+                    std::mem::take(&mut cell),
+                    line_num,
+                    limits,
+                )?;
                 line_num += 1;
                 field_started = false;
                 after_closing_quote = false;
                 i += 2;
             }
             '\n' => {
-                row.push(std::mem::take(&mut cell));
-                rows.push(std::mem::take(&mut row));
-                if rows.len() > limits.max_rows.saturating_add(1) {
-                    return Err(format!("csv row count exceeds limit {}", limits.max_rows));
-                }
+                finish_raw_row(
+                    &mut rows,
+                    &mut row,
+                    std::mem::take(&mut cell),
+                    line_num,
+                    limits,
+                )?;
                 line_num += 1;
                 field_started = false;
                 after_closing_quote = false;
@@ -463,11 +475,35 @@ fn parse_raw_rows(
 
     // A final record separator terminates the preceding row; it does not add a row.
     if !row.is_empty() || !cell.is_empty() || field_started {
-        row.push(cell);
-        rows.push(row);
+        finish_raw_row(&mut rows, &mut row, cell, line_num, limits)?;
     }
 
     Ok(rows)
+}
+
+fn finish_raw_row(
+    rows: &mut Vec<Vec<String>>,
+    row: &mut Vec<String>,
+    cell: String,
+    line: usize,
+    limits: CsvLimits,
+) -> Result<(), String> {
+    if row.len() >= limits.max_columns {
+        return Err(format!(
+            "row {line}: column count exceeds limit {}",
+            limits.max_columns
+        ));
+    }
+    if rows.len() >= limits.max_rows.saturating_add(1) {
+        return Err(format!("csv row count exceeds limit {}", limits.max_rows));
+    }
+    row.try_reserve(1)
+        .map_err(|_| "not enough memory to parse CSV fields".to_string())?;
+    rows.try_reserve(1)
+        .map_err(|_| "not enough memory to parse CSV rows".to_string())?;
+    row.push(cell);
+    rows.push(std::mem::take(row));
+    Ok(())
 }
 
 pub(crate) fn spend_work(work: &mut usize, max_work: usize, amount: usize) -> Result<(), String> {
@@ -497,6 +533,8 @@ fn push_cell(
             row_num, col_num, max_len
         ));
     }
+    cell.try_reserve(ch.len_utf8())
+        .map_err(|_| "not enough memory to parse CSV cell".to_string())?;
     cell.push(ch);
     Ok(())
 }

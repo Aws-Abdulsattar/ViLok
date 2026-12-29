@@ -8,15 +8,23 @@ use crate::csv_prototype::{
 use crate::table_prototype::{Cell, Column, ColumnKind, Table, TableBudget};
 
 pub fn parse_table(input: &str, schema: Vec<Column>, limits: CsvLimits) -> Result<Table, String> {
+    parse_table_with_work(input, schema, limits, &mut 0)
+}
+
+pub fn parse_table_with_work(
+    input: &str,
+    schema: Vec<Column>,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<Table, String> {
     let budget = table_budget(limits);
     let mut table = Table::empty(schema, budget)?;
-    let mut work = 0usize;
     let csv_schema = CsvSchema {
         columns: table
             .schema()
             .iter()
             .map(|column| {
-                spend_work(&mut work, limits.max_work, column.name.len().max(1))?;
+                spend_work(work, limits.max_work, column.name.len().max(1))?;
                 Ok(CsvColumnSpec {
                     name: column.name.clone(),
                     kind: csv_kind(column.kind),
@@ -24,7 +32,7 @@ pub fn parse_table(input: &str, schema: Vec<Column>, limits: CsvLimits) -> Resul
             })
             .collect::<Result<_, String>>()?,
     };
-    let parsed = decode_csv_with_work(input, &csv_schema, limits, &mut work)?;
+    let parsed = decode_csv_with_work(input, &csv_schema, limits, work)?;
     let mut rows = Vec::new();
     rows.try_reserve(parsed.rows.len())
         .map_err(|_| "not enough memory to convert CSV rows".to_string())?;
@@ -34,25 +42,32 @@ pub fn parse_table(input: &str, schema: Vec<Column>, limits: CsvLimits) -> Resul
             .try_reserve(row.len())
             .map_err(|_| "not enough memory to convert CSV cells".to_string())?;
         for value in row {
-            spend_work(&mut work, limits.max_work, csv_value_size(&value).max(1))?;
+            spend_work(work, limits.max_work, csv_value_size(&value).max(1))?;
             values.push(table_cell(value));
         }
         rows.push(values);
     }
-    table.add_rows_with_work(rows, budget, &mut work)?;
+    table.add_rows_with_work(rows, budget, work)?;
     Ok(table)
 }
 
 pub fn format_table(table: &Table, limits: CsvLimits) -> Result<String, String> {
+    format_table_with_work(table, limits, &mut 0)
+}
+
+pub fn format_table_with_work(
+    table: &Table,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<String, String> {
     let budget = table_budget(limits);
-    let mut work = 0usize;
-    table.validate_for_budget(budget, &mut work)?;
+    table.validate_for_budget(budget, work)?;
     let schema = CsvSchema {
         columns: table
             .schema()
             .iter()
             .map(|column| {
-                spend_work(&mut work, limits.max_work, column.name.len().max(1))?;
+                spend_work(work, limits.max_work, column.name.len().max(1))?;
                 Ok(CsvColumnSpec {
                     name: column.name.clone(),
                     kind: csv_kind(column.kind),
@@ -69,12 +84,12 @@ pub fn format_table(table: &Table, limits: CsvLimits) -> Result<String, String> 
             .try_reserve(row.len())
             .map_err(|_| "not enough memory to serialize table cells".to_string())?;
         for cell in row {
-            spend_work(&mut work, limits.max_work, cell.byte_size().max(1))?;
+            spend_work(work, limits.max_work, cell.byte_size().max(1))?;
             values.push(csv_value(cell));
         }
         rows.push(values);
     }
-    encode_csv_with_work(&CsvTable { schema, rows }, limits, &mut work)
+    encode_csv_with_work(&CsvTable { schema, rows }, limits, work)
 }
 
 fn csv_kind(kind: ColumnKind) -> CsvColumnKind {
