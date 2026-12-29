@@ -84,7 +84,8 @@ row is a required exact header; every row must have the declared width
 and exact types. Support quoted commas, doubled quotes, embedded LF/CRLF,
 CRLF record endings, empty text and Unicode. Numbers are canonical exact
 decimals; boolean CSV text is `true` or `false`. Serialization uses LF.
-No filesystem access and no implicit spreadsheet formula execution. Both the
+Text cells accept LF, CR and tab, but not terminal control sequences. No
+filesystem access and no implicit spreadsheet formula execution. Both the
 raw codec and typed-table bridge share the run work and retained storage
 limits. Malformed or mismatched data fails atomically without mutating the
 schema source.

@@ -158,6 +158,11 @@ impl Table {
             let mut row_bytes = 0usize;
             for cell in row.iter_mut() {
                 spend(work, cell_bytes(cell).max(1))?;
+                if let model::Cell::Text(raw) = cell
+                    && raw.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                {
+                    return Err(Fault::skippable("CSV text contains an unsupported control character."));
+                }
                 if let model::Cell::Number(raw) = cell {
                     let value = Decimal::parse(raw).map_err(|_| {
                         Fault::skippable(
