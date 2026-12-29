@@ -304,5 +304,47 @@
     "expected_contains": [
       "6.5\nBDT\n1\n6.5\n7\n6.500000000000000000001"
     ]
+  },
+  {
+    "name": "approved_pure_library_combined",
+    "mode": "run",
+    "source": "note Pure in-memory library calls use checked types and explicit units.\nset name_text to \"café\"\nset position_index to library text.find using name_text, \"é\"\nshow position_index\nset matched to library text.matches using name_text, \"ca?é\"\nshow matched\nset lines to list of \"alpha\", \"\", \"omega\"\nset joined to library text.join_lines using lines\nset again to library text.split_lines using joined\nshow length of again\n\nset flour to library units.quantity using 500, \"g\"\nset doubled to library units.scale using flour, 2\nset kilos to library units.convert using doubled, \"kg\"\nset magnitude to library units.magnitude using kilos\nshow magnitude\n\nset prices to an empty dictionary of number\nset key \"tea\" of prices to 12.50\nset key \"coffee\" of prices to 250\nset encoded to library json.format_number_dictionary using prices\nshow encoded\nset decoded to library json.parse_number_dictionary using encoded\nshow value of key \"tea\" in decoded\n\nset expenses to table\n    column item as text\n    column amount as number\n    column paid as boolean\nend table\nadd row \"Tea, Masala\", 12.50, yes to expenses\nset csv_text to library csv.format using expenses\nset imported to library csv.parse using csv_text, expenses\nshow cell item of row 1 of imported\nshow cell amount of row 1 of imported\nset cell amount of row 1 of imported to 99\nshow cell amount of row 1 of expenses\n",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "4\nyes\n3\n1\n{\"coffee\":250,\"tea\":12.5}\n12.5\nTea, Masala\n12.5\n12.5"
+    ]
+  },
+  {
+    "name": "approved_pure_library_unknown_name",
+    "mode": "check",
+    "source": "show \"before\"\nset result to library io.unknown using \"a\"",
+    "stdin": "",
+    "expected_ok": false,
+    "expected_contains": [
+      "Unknown pure library function",
+      "No steps ran"
+    ]
+  },
+  {
+    "name": "approved_units_dimension_error",
+    "mode": "run",
+    "source": "set grams to library units.quantity using 500, \"g\"\ntry\nset wrong to library units.convert using grams, \"m\"\notherwise\nshow \"different dimension\"\nend try\nset temp to library units.quantity using 32, \"fahrenheit\"\nset kelvin_temp to library units.convert using temp, \"kelvin\"\nshow library units.magnitude using kelvin_temp",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "different dimension\n273.15"
+    ]
+  },
+  {
+    "name": "approved_json_wrong_shape",
+    "mode": "run",
+    "source": "set values to list of yes, no\nset encoded to library json.format_boolean_list using values\ntry\nset wrong to library json.parse_number_list using encoded\notherwise\nshow \"wrong kind\"\nend try\nshow item 1 of values",
+    "stdin": "",
+    "expected_ok": true,
+    "expected_contains": [
+      "wrong kind\nyes"
+    ]
   }
+
 ]

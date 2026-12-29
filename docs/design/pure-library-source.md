@@ -42,8 +42,8 @@ escapes are recoverable data errors. The wildcard matches the whole text:
 `*` matches zero or more scalars, `?` one scalar, and a backslash escapes
 only `*`, `?` or another backslash. The existing bounded wildcard model is
 used, with a conservative cumulative work charge. Line splitting preserves
-empty and trailing lines; CRLF pairs normalize to LF, and lone CR stays
-ordinary text. Joining uses LF. Existing unqualified text syntax remains
+empty and trailing lines; CRLF pairs normalize to LF, and a lone CR or other control character is rejected because text list items do
+not store controls. Joining uses LF. Existing unqualified text syntax remains
 unchanged. Text differences (#199) are separate.
 
 ## JSON
@@ -59,7 +59,9 @@ the existing exact Number range. Mixed or incompatible shapes, duplicate
 object keys, unsupported numeric values, null and malformed JSON fail rather
 than coercing. Object keys are sorted deterministically on serialization.
 Supported strings retain Unicode, and JSON-special characters are escaped
-on output. No missing value is silently invented. Use `ask for text` or
+on output. Scalar JSON text supports LF, CR and tab, and rejects other controls;
+collection strings and keys reject controls to preserve existing ViLok storage
+contracts. No missing value is silently invented. Use `ask for text` or
 format values in ViLok rather than escaping quotes in a source literal.
 
 ## CSV

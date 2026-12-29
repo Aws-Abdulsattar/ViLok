@@ -130,6 +130,9 @@ pub(super) fn call(name: &str, args: Vec<Value>, limit: usize, budget: &EvalBudg
                 let ends_with_lf = offset + line.len() < source.len();
                 offset += line.len() + usize::from(ends_with_lf);
                 let line = if ends_with_lf { line.strip_suffix('\r').unwrap_or(line) } else { line };
+                if line.chars().any(char::is_control) {
+                    return Err(Fault::skippable("A line contains a control character that cannot be stored in a text list."));
+                }
                 list.add(ListElement::text_rc(line.into())).map_err(|e| e.to_string())?;
             }
             Ok(Value::List(Rc::new(RefCell::new(list))))
@@ -155,8 +158,9 @@ mod tests {
     #[test]
     fn line_roundtrip_preserves_empty_lines_and_only_normalizes_crlf() {
         let budget = EvalBudget::new(100000);
-        let lines = call("text.split_lines", vec![s("\r\na\r\n\nচ\r")], 1024, &budget).unwrap();
-        assert_eq!(call("text.join_lines", vec![lines], 1024, &budget).unwrap(), s("\na\n\nচ\r"));
+        let lines = call("text.split_lines", vec![s("\r\na\r\n\nচ")], 1024, &budget).unwrap();
+        assert_eq!(call("text.join_lines", vec![lines], 1024, &budget).unwrap(), s("\na\n\nচ"));
+        assert!(call("text.split_lines", vec![s("a\r")], 1024, &budget).unwrap_err().skippable);
         let lines = call("text.split_lines", vec![s("a\n")], 1024, &budget).unwrap();
         assert_eq!(call("text.join_lines", vec![lines], 1024, &budget).unwrap(), s("a\n"));
     }
