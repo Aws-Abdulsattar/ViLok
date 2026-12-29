@@ -6,12 +6,19 @@ const SOURCE: &str = include_str!("../docs/design/pure-library-source.vilok");
 #[test]
 fn approved_library_complete_native_and_playground() {
     let native = Command::new(env!("CARGO_BIN_EXE_vilok"))
-        .args(["run", "docs/design/pure-library-source.vilok"]).output().unwrap();
+        .args(["run", "docs/design/pure-library-source.vilok"])
+        .output()
+        .unwrap();
     let web = vilok::web::play::run(SOURCE, "", 4096);
     if cfg!(feature = "candidate-library") {
-        assert!(native.status.success(), "{}", String::from_utf8_lossy(&native.stderr));
+        assert!(
+            native.status.success(),
+            "{}",
+            String::from_utf8_lossy(&native.stderr)
+        );
         assert!(web.ok, "{}", web.message);
-        let expected = b"4\nyes\n3\n1\n{\"coffee\":250,\"tea\":12.5}\n12.5\nTea, Masala\n12.5\n12.5\n";
+        let expected =
+            b"4\nyes\n3\n1\n{\"coffee\":250,\"tea\":12.5}\n12.5\nTea, Masala\n12.5\n12.5\n";
         assert_eq!(native.stdout, expected);
         assert_eq!(web.output, expected);
     } else {
@@ -62,7 +69,10 @@ end try
 show item 1 of flags"#;
     let result = vilok::web::play::run(source, "", 4096);
     assert!(result.ok, "{}", result.message);
-    assert_eq!(result.output, b"[[1,2.5],[]]\n2.5\n[true,false]\nno\nwrong shape\nyes\n");
+    assert_eq!(
+        result.output,
+        b"[[1,2.5],[]]\n2.5\n[true,false]\nno\nwrong shape\nyes\n"
+    );
 }
 
 #[test]
@@ -79,5 +89,9 @@ end try
 show "finished""#;
     let result = vilok::web::play::run(source, "", 4096);
     assert!(!result.ok, "{}", result.message);
-    assert!(result.output.is_empty(), "{}", String::from_utf8_lossy(&result.output));
+    assert!(
+        result.output.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&result.output)
+    );
 }

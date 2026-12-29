@@ -1,10 +1,10 @@
 mod big_decimal;
 mod dictionary;
 mod library;
-mod library_json;
 mod library_csv;
-mod library_units;
+mod library_json;
 mod library_text;
+mod library_units;
 mod nested;
 mod parser;
 mod queue;
@@ -121,7 +121,9 @@ impl Value {
             Self::BigDecimal(_) => {
                 Err("The big decimal text exceeds the host's value size limit.".into())
             }
-            Self::Quantity(value) => value.display(limit, &budget.lists),
+            Self::Quantity(value) => value
+                .display(limit, &budget.lists)
+                .map_err(|fault| fault.why),
             Self::Boolean(value) => Ok(if *value { "yes" } else { "no" }.to_string()),
             Self::List(list) => list
                 .borrow()
@@ -662,7 +664,9 @@ impl Expression<'_> {
         match self {
             Self::Chain(_, _) | Self::BigChain(_, _) => unreachable!("chain dispatch"),
             Self::Single(term) => Ok(term.get(values)),
-            Self::LibraryCall(name, terms) => library::call(name, terms, values, value_limit, list_budget),
+            Self::LibraryCall(name, terms) => {
+                library::call(name, terms, values, value_limit, list_budget)
+            }
             Self::TupleMake(terms, shape) => {
                 let mut fields = Vec::new();
                 fields

@@ -3874,15 +3874,23 @@ impl<'a> Parser<'a> {
             return Err("This build has opted out of the pure library.".into());
         }
         let (target, function, rest) = match tokens {
-            ["set", name, "to", "library", function, "using", rest @ ..] =>
-                (Some(*name), *function, rest),
+            ["set", name, "to", "library", function, "using", rest @ ..] => {
+                (Some(*name), *function, rest)
+            }
             ["show", "library", function, "using", rest @ ..] => (None, *function, rest),
             _ => return Err("Write 'set result to library text.length using value'.".into()),
         };
-        let (parameters, result) = library::signature(function)
-            .ok_or_else(|| format!("Unknown pure library function '{function}' (catalog {}).", library::VERSION))?;
+        let (parameters, result) = library::signature(function).ok_or_else(|| {
+            format!(
+                "Unknown pure library function '{function}' (catalog {}).",
+                library::VERSION
+            )
+        })?;
         if rest.len() != parameters.len().saturating_mul(2).saturating_sub(1) {
-            return Err(format!("'{function}' needs exactly {} comma-separated values.", parameters.len()));
+            return Err(format!(
+                "'{function}' needs exactly {} comma-separated values.",
+                parameters.len()
+            ));
         }
         let mut args = Vec::new();
         for (index, expected) in parameters.iter().enumerate() {
@@ -3891,16 +3899,25 @@ impl<'a> Parser<'a> {
             }
             let word = rest[index * 2];
             // These are read-only borrowed inputs, not general container aliases.
-            let (value, actual) = if matches!(expected, Kind::Dictionary(_) | Kind::Nested(_) | Kind::Table) {
-                let actual = names.get(word).copied()
+            let (value, actual) = if matches!(
+                expected,
+                Kind::Dictionary(_) | Kind::Nested(_) | Kind::Table
+            ) {
+                let actual = names
+                    .get(word)
+                    .copied()
                     .ok_or_else(|| "Supply the name of a checked collection.".to_string())?;
                 (Term::Name(word), actual)
             } else {
                 term(word, names)?
             };
             if actual != *expected {
-                return Err(format!("Input {} of '{function}' needs {}, not {}.",
-                    index + 1, kind_name_with_article(*expected), kind_name_with_article(actual)));
+                return Err(format!(
+                    "Input {} of '{function}' needs {}, not {}.",
+                    index + 1,
+                    kind_name_with_article(*expected),
+                    kind_name_with_article(actual)
+                ));
             }
             args.push(value);
         }
@@ -3923,7 +3940,9 @@ impl<'a> Parser<'a> {
             Ok(Action::Set(name, value))
         } else {
             if matches!(result, Kind::Table | Kind::Dictionary(_) | Kind::Nested(_)) {
-                return Err("Store this new collection in a name before reading its values.".into());
+                return Err(
+                    "Store this new collection in a name before reading its values.".into(),
+                );
             }
             Ok(Action::Show(value))
         }
@@ -4744,9 +4763,11 @@ impl<'a> Parser<'a> {
             // Select the method before calling it: separate Result<Action>
             // temporaries for every match arm otherwise inflate recursive frames.
             let parse: StatementParser<'a> = match tokens.as_slice() {
-                ["set", _, "to", "library", function, ..]
-                | ["show", "library", function, ..] if function.contains('.') =>
-                    Self::parse_library_action,
+                ["set", _, "to", "library", function, ..] | ["show", "library", function, ..]
+                    if function.contains('.') =>
+                {
+                    Self::parse_library_action
+                }
                 ["if", ..] => Self::parse_if_action,
                 ["try", ..] => Self::parse_try_action,
                 ["count", "from", ..] | ["repeat", "each", _, "from", ..] => {

@@ -29,9 +29,13 @@ pub(super) fn call(
     if expected.len() != terms.len() {
         return Err("Library call has the wrong number of inputs.".into());
     }
-    budget.lists.charge_steps(1 + terms.len()).map_err(|e| e.to_string())?;
+    budget
+        .lists
+        .charge_steps(1 + terms.len())
+        .map_err(|e| e.to_string())?;
     let mut args = Vec::new();
-    args.try_reserve_exact(terms.len()).map_err(|_| Fault::from("Could not reserve library inputs."))?;
+    args.try_reserve_exact(terms.len())
+        .map_err(|_| Fault::from("Could not reserve library inputs."))?;
     for (term, kind) in terms.iter().zip(expected) {
         let value = term.get(values);
         if value.kind() != kind {

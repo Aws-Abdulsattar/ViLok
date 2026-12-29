@@ -5,8 +5,8 @@ show position_index
 set matched to library text.matches using name_text, "ca?é"
 show matched
 set lines to list of "alpha", "", "omega"
-set joined to library text.join_lines using lines
-set again to library text.split_lines using joined
+set joined_text to library text.join_lines using lines
+set again to library text.split_lines using joined_text
 show length of again
 
 set flour to library units.quantity using 500, "g"
@@ -21,7 +21,8 @@ set key "coffee" of prices to 250
 set encoded to library json.format_number_dictionary using prices
 show encoded
 set decoded to library json.parse_number_dictionary using encoded
-show value of key "tea" in decoded
+set tea_price to value of key "tea" in decoded
+show tea_price
 
 set expenses to table
     column item as text
