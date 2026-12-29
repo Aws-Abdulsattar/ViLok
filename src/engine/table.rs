@@ -349,6 +349,7 @@ mod tests {
             max_columns: 1,
             max_cell_bytes: 3,
             max_bytes: 4,
+            ..Default::default()
         };
         let mut table = Table::with_limits(&[("x", Kind::Text)], &budget, limits).unwrap();
         table.add(vec![text("abc")], &budget).unwrap();
@@ -380,6 +381,7 @@ mod tests {
             max_columns: 1,
             max_cell_bytes: 2,
             max_bytes: 3,
+            ..Default::default()
         };
         assert!(
             Table::with_limits(&[("x", Kind::Text), ("y", Kind::Text)], &budget, limits).is_err()

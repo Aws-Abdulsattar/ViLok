@@ -8,6 +8,7 @@ pub const MAX_TABLE_COLUMNS: usize = 32;
 pub const MAX_TABLE_BYTES: usize = 65_536;
 pub const MAX_TABLE_CELL_BYTES: usize = 1_024;
 pub const MAX_NUMBER_BYTES: usize = 64;
+pub const MAX_TABLE_WORK: usize = 1_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnKind {
@@ -48,7 +49,7 @@ impl Cell {
         }
     }
 
-    fn byte_size(&self) -> usize {
+    pub(crate) fn byte_size(&self) -> usize {
         match self {
             Self::Text(value) | Self::Number(value) => value.len(),
             Self::Flag(_) => 1,
@@ -78,6 +79,7 @@ pub struct TableBudget {
     pub max_columns: usize,
     pub max_bytes: usize,
     pub max_cell_bytes: usize,
+    pub max_work: usize,
 }
 
 impl Default for TableBudget {
@@ -87,6 +89,7 @@ impl Default for TableBudget {
             max_columns: MAX_TABLE_COLUMNS,
             max_bytes: MAX_TABLE_BYTES,
             max_cell_bytes: MAX_TABLE_CELL_BYTES,
+            max_work: MAX_TABLE_WORK,
         }
     }
 }
@@ -135,33 +138,62 @@ impl Table {
 
     /// Appends a complete row. Validation finishes before the table changes.
     pub fn add_row(&mut self, values: Vec<Cell>, budget: TableBudget) -> Result<(), String> {
-        let current_size = self.validate_budget(budget)?;
-        if self.rows.len() >= budget.max_rows {
-            return Err(format!("table row count exceeds limit {}", budget.max_rows));
-        }
-        if values.len() != self.schema.len() {
+        self.add_rows_with_work(vec![values], budget, &mut 0)
+    }
+
+    /// Appends a batch atomically, charging validation against the caller's
+    /// cumulative work counter.
+    pub fn add_rows_with_work(
+        &mut self,
+        rows: Vec<Vec<Cell>>,
+        budget: TableBudget,
+        work: &mut usize,
+    ) -> Result<(), String> {
+        let current_size = self.validate_budget(budget, work)?;
+        let new_row_count = self
+            .rows
+            .len()
+            .checked_add(rows.len())
+            .ok_or_else(|| "table row count overflow".to_string())?;
+        if new_row_count > budget.max_rows {
             return Err(format!(
-                "row has {} cells, expected {}",
-                values.len(),
-                self.schema.len()
+                "table row count {new_row_count} exceeds limit {}",
+                budget.max_rows
             ));
         }
 
-        let mut row_bytes = 0usize;
-        for (value, column) in values.iter().zip(&self.schema) {
-            validate_cell_for_column(value, column, budget)?;
-            row_bytes = row_bytes
-                .checked_add(value.byte_size())
-                .ok_or_else(|| "table byte size overflow".to_string())?;
+        let mut added_bytes = 0usize;
+        for row in &rows {
+            spend_table_work(work, budget.max_work, 1)?;
+            if row.len() != self.schema.len() {
+                return Err(format!(
+                    "row has {} cells, expected {}",
+                    row.len(),
+                    self.schema.len()
+                ));
+            }
+            for (value, column) in row.iter().zip(&self.schema) {
+                spend_table_work(work, budget.max_work, value.byte_size().max(1))?;
+                validate_cell_for_column(value, column, budget)?;
+                added_bytes = added_bytes
+                    .checked_add(value.byte_size())
+                    .ok_or_else(|| "table byte size overflow".to_string())?;
+            }
         }
         let new_size = current_size
-            .checked_add(row_bytes)
+            .checked_add(added_bytes)
             .ok_or_else(|| "table byte size overflow".to_string())?;
         check_byte_limit(new_size, budget)?;
-
-        self.rows.push(values);
+        self.rows
+            .try_reserve(rows.len())
+            .map_err(|_| "not enough memory to add table rows".to_string())?;
+        self.rows.extend(rows);
         self.byte_size = new_size;
         Ok(())
+    }
+
+    pub fn validate_for_budget(&self, budget: TableBudget, work: &mut usize) -> Result<(), String> {
+        self.validate_budget(budget, work).map(|_| ())
     }
 
     /// Replaces one cell. A failed update leaves both the cell and budget unchanged.
@@ -172,7 +204,9 @@ impl Table {
         value: Cell,
         budget: TableBudget,
     ) -> Result<(), String> {
-        let current_size = self.validate_budget(budget)?;
+        let mut work = 0;
+        let current_size = self.validate_budget(budget, &mut work)?;
+        spend_table_work(&mut work, budget.max_work, value.byte_size().max(1))?;
         let row_index = self.row_index(row)?;
         let column_index = self.column_index(column)?;
         let column_spec = &self.schema[column_index];
@@ -216,7 +250,7 @@ impl Table {
             .ok_or_else(|| format!("unknown column {name:?}"))
     }
 
-    fn validate_budget(&self, budget: TableBudget) -> Result<usize, String> {
+    fn validate_budget(&self, budget: TableBudget, work: &mut usize) -> Result<usize, String> {
         if self.schema.len() > budget.max_columns {
             return Err(format!(
                 "table column count {} exceeds limit {}",
@@ -237,7 +271,9 @@ impl Table {
                 .ok_or_else(|| "table byte size overflow".to_string())
         })?;
         for row in &self.rows {
+            spend_table_work(work, budget.max_work, 1)?;
             for (cell, column) in row.iter().zip(&self.schema) {
+                spend_table_work(work, budget.max_work, cell.byte_size().max(1))?;
                 validate_cell_for_column(cell, column, budget)?;
                 size = size
                     .checked_add(cell.byte_size())
@@ -247,6 +283,16 @@ impl Table {
         check_byte_limit(size, budget)?;
         Ok(size)
     }
+}
+
+fn spend_table_work(work: &mut usize, max_work: usize, amount: usize) -> Result<(), String> {
+    *work = work
+        .checked_add(amount)
+        .ok_or_else(|| "table work counter overflow".to_string())?;
+    if *work > max_work {
+        return Err(format!("table work exceeds limit {max_work}"));
+    }
+    Ok(())
 }
 
 fn validate_schema(schema: &[Column], budget: TableBudget) -> Result<(), String> {
@@ -509,6 +555,7 @@ mod tests {
             max_columns: 3,
             max_bytes: 20,
             max_cell_bytes: 8,
+            max_work: MAX_TABLE_WORK,
         };
         assert!(table.add_row(row.clone(), tight).is_err());
         assert_eq!(table.row_count(), 0);
@@ -560,6 +607,40 @@ mod tests {
     }
 
     #[test]
+    fn validating_a_table_spends_caller_selected_work() {
+        let mut table = Table::empty(expense_schema(), TableBudget::default()).unwrap();
+        table
+            .add_row(
+                vec![
+                    Cell::Text("Coffee".into()),
+                    Cell::Number("250".into()),
+                    Cell::Flag(true),
+                ],
+                TableBudget::default(),
+            )
+            .unwrap();
+        let mut work = 0;
+        table
+            .validate_for_budget(TableBudget::default(), &mut work)
+            .unwrap();
+        assert!(work > 0);
+
+        let mut exhausted_work = 0;
+        assert!(
+            table
+                .validate_for_budget(
+                    TableBudget {
+                        max_work: 1,
+                        ..TableBudget::default()
+                    },
+                    &mut exhausted_work,
+                )
+                .unwrap_err()
+                .contains("table work exceeds limit 1")
+        );
+    }
+
+    #[test]
     fn row_column_and_cell_limits_are_checked_independently() {
         let row_limit = TableBudget {
             max_rows: 0,
@@ -577,7 +658,7 @@ mod tests {
                     row_limit,
                 )
                 .unwrap_err()
-                .contains("row count exceeds limit 0")
+                .contains("row count 1 exceeds limit 0")
         );
         assert_eq!(no_rows.row_count(), 0);
 

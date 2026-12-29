@@ -5,6 +5,7 @@ pub const MAX_CSV_BYTES: usize = 65_536;
 pub const MAX_CSV_ROWS: usize = 512;
 pub const MAX_CSV_COLUMNS: usize = 32;
 pub const MAX_CELL_LEN: usize = 1_024;
+pub const MAX_CSV_WORK: usize = 1_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CsvColumnKind {
@@ -54,6 +55,7 @@ pub struct CsvLimits {
     pub max_rows: usize,
     pub max_columns: usize,
     pub max_cell_len: usize,
+    pub max_work: usize,
 }
 
 impl Default for CsvLimits {
@@ -63,11 +65,21 @@ impl Default for CsvLimits {
             max_rows: MAX_CSV_ROWS,
             max_columns: MAX_CSV_COLUMNS,
             max_cell_len: MAX_CELL_LEN,
+            max_work: MAX_CSV_WORK,
         }
     }
 }
 
 pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<CsvTable, String> {
+    decode_csv_with_work(input, schema, limits, &mut 0)
+}
+
+pub fn decode_csv_with_work(
+    input: &str,
+    schema: &CsvSchema,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<CsvTable, String> {
     if input.len() > limits.max_bytes {
         return Err(format!(
             "csv input exceeds max bytes limit ({} > {})",
@@ -82,7 +94,7 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
             limits.max_columns
         ));
     }
-    let raw_rows = parse_raw_rows(input, limits)?;
+    let raw_rows = parse_raw_rows(input, limits, work)?;
     if raw_rows.is_empty() {
         return Err("csv input is missing required header row".to_string());
     }
@@ -95,6 +107,11 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
         ));
     }
     for (idx, (got, spec)) in header.iter().zip(schema.columns.iter()).enumerate() {
+        spend_work(
+            work,
+            limits.max_work,
+            got.len().saturating_add(spec.name.len()),
+        )?;
         if got != &spec.name {
             return Err(format!(
                 "row 1, col {}: header mismatch, expected {:?}, got {:?}",
@@ -125,11 +142,15 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
         }
         let mut parsed = Vec::with_capacity(schema.columns.len());
         for (c_idx, (cell, spec)) in raw_row.iter().zip(schema.columns.iter()).enumerate() {
+            spend_work(work, limits.max_work, cell.len().max(1))?;
             let col_num = c_idx + 1;
             let val = convert_cell(cell, spec.kind, row_num, col_num)?;
             parsed.push(val);
         }
         rows.push(parsed);
+    }
+    for column in &schema.columns {
+        spend_work(work, limits.max_work, column.name.len().max(1))?;
     }
     Ok(CsvTable {
         schema: schema.clone(),
@@ -138,9 +159,17 @@ pub fn decode_csv(input: &str, schema: &CsvSchema, limits: CsvLimits) -> Result<
 }
 
 pub fn encode_csv(table: &CsvTable, limits: CsvLimits) -> Result<String, String> {
-    if table.schema.columns.len() > limits.max_columns {
+    encode_csv_with_work(table, limits, &mut 0)
+}
+
+pub fn encode_csv_with_work(
+    table: &CsvTable,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<String, String> {
+    if table.schema.columns.is_empty() || table.schema.columns.len() > limits.max_columns {
         return Err(format!(
-            "schema column count {} exceeds limit {}",
+            "schema column count {} is outside 1..={}",
             table.schema.columns.len(),
             limits.max_columns
         ));
@@ -155,18 +184,19 @@ pub fn encode_csv(table: &CsvTable, limits: CsvLimits) -> Result<String, String>
     let mut out = String::new();
     for (i, col) in table.schema.columns.iter().enumerate() {
         if i > 0 {
-            out.push(',');
+            push_checked(&mut out, ',', limits.max_bytes, work, limits.max_work)?;
         }
-        append_escaped_field(&mut out, &col.name, limits.max_bytes)?;
+        append_escaped_field(&mut out, &col.name, limits, work)?;
     }
     for row in &table.rows {
         if row.len() != table.schema.columns.len() {
             return Err("row length does not match schema column count".to_string());
         }
-        push_checked(&mut out, '\n', limits.max_bytes)?;
+        spend_work(work, limits.max_work, 1)?;
+        push_checked(&mut out, '\n', limits.max_bytes, work, limits.max_work)?;
         for (i, val) in row.iter().enumerate() {
             if i > 0 {
-                push_checked(&mut out, ',', limits.max_bytes)?;
+                push_checked(&mut out, ',', limits.max_bytes, work, limits.max_work)?;
             }
             let text = match val {
                 CsvValue::Text(s) => s.as_str(),
@@ -174,7 +204,7 @@ pub fn encode_csv(table: &CsvTable, limits: CsvLimits) -> Result<String, String>
                 CsvValue::Flag(true) => "true",
                 CsvValue::Flag(false) => "false",
             };
-            append_escaped_field(&mut out, text, limits.max_bytes)?;
+            append_escaped_field(&mut out, text, limits, work)?;
         }
     }
     Ok(out)
@@ -234,8 +264,19 @@ fn is_valid_exact_decimal(s: &str) -> bool {
     }
 }
 
-fn push_checked(out: &mut String, ch: char, max_bytes: usize) -> Result<(), String> {
-    if out.len() + ch.len_utf8() > max_bytes {
+fn push_checked(
+    out: &mut String,
+    ch: char,
+    max_bytes: usize,
+    work: &mut usize,
+    max_work: usize,
+) -> Result<(), String> {
+    spend_work(work, max_work, 1)?;
+    if out
+        .len()
+        .checked_add(ch.len_utf8())
+        .is_none_or(|size| size > max_bytes)
+    {
         return Err(format!(
             "csv output exceeds max bytes limit ({})",
             max_bytes
@@ -245,33 +286,54 @@ fn push_checked(out: &mut String, ch: char, max_bytes: usize) -> Result<(), Stri
     Ok(())
 }
 
-fn append_escaped_field(out: &mut String, field: &str, max_bytes: usize) -> Result<(), String> {
+fn append_escaped_field(
+    out: &mut String,
+    field: &str,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<(), String> {
+    if field.len() > limits.max_cell_len {
+        return Err(format!(
+            "csv cell length {} exceeds limit {}",
+            field.len(),
+            limits.max_cell_len
+        ));
+    }
+    spend_work(work, limits.max_work, field.chars().count())?;
     let needs_quote = field
         .bytes()
         .any(|b| b == b',' || b == b'"' || b == b'\n' || b == b'\r');
     if !needs_quote {
-        if out.len() + field.len() > max_bytes {
+        if out
+            .len()
+            .checked_add(field.len())
+            .is_none_or(|size| size > limits.max_bytes)
+        {
             return Err(format!(
                 "csv output exceeds max bytes limit ({})",
-                max_bytes
+                limits.max_bytes
             ));
         }
         out.push_str(field);
         return Ok(());
     }
-    push_checked(out, '"', max_bytes)?;
+    push_checked(out, '"', limits.max_bytes, work, limits.max_work)?;
     for ch in field.chars() {
         if ch == '"' {
-            push_checked(out, '"', max_bytes)?;
-            push_checked(out, '"', max_bytes)?;
+            push_checked(out, '"', limits.max_bytes, work, limits.max_work)?;
+            push_checked(out, '"', limits.max_bytes, work, limits.max_work)?;
         } else {
-            push_checked(out, ch, max_bytes)?;
+            push_checked(out, ch, limits.max_bytes, work, limits.max_work)?;
         }
     }
-    push_checked(out, '"', max_bytes)
+    push_checked(out, '"', limits.max_bytes, work, limits.max_work)
 }
 
-fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, String> {
+fn parse_raw_rows(
+    input: &str,
+    limits: CsvLimits,
+    work: &mut usize,
+) -> Result<Vec<Vec<String>>, String> {
     let bytes = input.as_bytes();
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut row: Vec<String> = Vec::new();
@@ -283,6 +345,7 @@ fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, St
     let mut line_num = 1usize;
 
     while i < bytes.len() {
+        spend_work(work, limits.max_work, 1)?;
         let ch = input[i..]
             .chars()
             .next()
@@ -296,6 +359,7 @@ fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, St
                     i += 2;
                     continue;
                 }
+
                 in_quotes = false;
                 after_closing_quote = true;
                 i += step;
@@ -321,7 +385,11 @@ fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, St
             continue;
         }
 
-        if after_closing_quote && ch != ',' && ch != '\n' && ch != '\r' {
+        if after_closing_quote
+            && ch != ','
+            && ch != '\n'
+            && !(ch == '\r' && bytes.get(i + 1) == Some(&b'\n'))
+        {
             return Err(format!(
                 "row {}, col {}: unexpected character {:?} after closing quote",
                 line_num,
@@ -358,7 +426,7 @@ fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, St
             '\r' if bytes.get(i + 1) == Some(&b'\n') => {
                 row.push(std::mem::take(&mut cell));
                 rows.push(std::mem::take(&mut row));
-                if rows.len() > limits.max_rows + 1 {
+                if rows.len() > limits.max_rows.saturating_add(1) {
                     return Err(format!("csv row count exceeds limit {}", limits.max_rows));
                 }
                 line_num += 1;
@@ -369,7 +437,7 @@ fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, St
             '\n' => {
                 row.push(std::mem::take(&mut cell));
                 rows.push(std::mem::take(&mut row));
-                if rows.len() > limits.max_rows + 1 {
+                if rows.len() > limits.max_rows.saturating_add(1) {
                     return Err(format!("csv row count exceeds limit {}", limits.max_rows));
                 }
                 line_num += 1;
@@ -393,12 +461,23 @@ fn parse_raw_rows(input: &str, limits: CsvLimits) -> Result<Vec<Vec<String>>, St
         ));
     }
 
-    if !rows.is_empty() || !row.is_empty() || !cell.is_empty() || field_started {
+    // A final record separator terminates the preceding row; it does not add a row.
+    if !row.is_empty() || !cell.is_empty() || field_started {
         row.push(cell);
         rows.push(row);
     }
 
     Ok(rows)
+}
+
+pub(crate) fn spend_work(work: &mut usize, max_work: usize, amount: usize) -> Result<(), String> {
+    *work = work
+        .checked_add(amount)
+        .ok_or_else(|| "csv work counter overflow".to_string())?;
+    if *work > max_work {
+        return Err(format!("csv work exceeds limit {max_work}"));
+    }
+    Ok(())
 }
 
 fn push_cell(
@@ -408,7 +487,11 @@ fn push_cell(
     row_num: usize,
     col_num: usize,
 ) -> Result<(), String> {
-    if cell.len() + ch.len_utf8() > max_len {
+    if cell
+        .len()
+        .checked_add(ch.len_utf8())
+        .is_none_or(|size| size > max_len)
+    {
         return Err(format!(
             "row {}, col {}: cell length exceeds limit {}",
             row_num, col_num, max_len
@@ -443,7 +526,7 @@ mod tests {
 
     #[test]
     fn round_trips_commas_quotes_newlines_unicode_and_exact_decimals() {
-        let input = "item,amount,paid\r\n\"Tea, \"\"Masala\"\"\r\nChai\",12.50,true\r\n\"à¤¨à¤®à¤¸à¥à¤¤à¥‡\",0.10,false\r\n\"=SUM(A1:A2)\",-99.95,true";
+        let input = "item,amount,paid\r\n\"Tea, \"\"Masala\"\"\r\nChai\",12.50,true\r\n\"नमस्ते 😊\",0.10,false\r\n\"=SUM(A1:A2)\",-99.95,true";
         let schema = expense_schema();
         let table = decode_csv(input, &schema, CsvLimits::default()).unwrap();
         assert_eq!(table.rows.len(), 3);
@@ -452,15 +535,12 @@ mod tests {
             CsvValue::Text("Tea, \"Masala\"\nChai".to_string())
         );
         assert_eq!(table.rows[0][1], CsvValue::Decimal("12.50".to_string()));
-        assert_eq!(
-            table.rows[1][0],
-            CsvValue::Text("à¤¨à¤®à¤¸à¥à¤¤à¥‡".to_string())
-        );
+        assert_eq!(table.rows[1][0], CsvValue::Text("नमस्ते 😊".to_string()));
         assert_eq!(table.rows[2][0], CsvValue::Text("=SUM(A1:A2)".to_string()));
         let exported = encode_csv(&table, CsvLimits::default()).unwrap();
         assert_eq!(
             exported,
-            "item,amount,paid\n\"Tea, \"\"Masala\"\"\nChai\",12.50,true\nà¤¨à¤®à¤¸à¥à¤¤à¥‡,0.10,false\n=SUM(A1:A2),-99.95,true"
+            "item,amount,paid\n\"Tea, \"\"Masala\"\"\nChai\",12.50,true\nनमस्ते 😊,0.10,false\n=SUM(A1:A2),-99.95,true"
         );
     }
 
@@ -478,6 +558,14 @@ mod tests {
         assert!(
             decode_csv(
                 "item,amount,paid\n\"unclosed,10,true",
+                &schema,
+                CsvLimits::default()
+            )
+            .is_err()
+        );
+        assert!(
+            decode_csv(
+                "item,amount,paid\n\"Rent\"\r,100,true",
                 &schema,
                 CsvLimits::default()
             )
@@ -532,5 +620,57 @@ mod tests {
         )
         .unwrap();
         assert_eq!(table.rows[0][0], CsvValue::Text(String::new()));
+    }
+
+    #[test]
+    fn enforces_work_and_output_cell_limits() {
+        let schema = expense_schema();
+        let tight_work = CsvLimits {
+            max_work: 4,
+            ..CsvLimits::default()
+        };
+        assert!(
+            decode_csv("item,amount,paid\nTea,1,true", &schema, tight_work)
+                .unwrap_err()
+                .contains("csv work exceeds limit")
+        );
+
+        let table = decode_csv(
+            "item,amount,paid\nTea,1,true",
+            &schema,
+            CsvLimits::default(),
+        )
+        .unwrap();
+        let tight_cell = CsvLimits {
+            max_cell_len: 3,
+            ..CsvLimits::default()
+        };
+        assert!(
+            encode_csv(&table, tight_cell)
+                .unwrap_err()
+                .contains("csv cell length")
+        );
+        assert!(
+            encode_csv(
+                &table,
+                CsvLimits {
+                    max_work: 4,
+                    ..CsvLimits::default()
+                }
+            )
+            .unwrap_err()
+            .contains("csv work exceeds limit")
+        );
+        assert!(
+            encode_csv(
+                &table,
+                CsvLimits {
+                    max_bytes: 8,
+                    ..CsvLimits::default()
+                }
+            )
+            .unwrap_err()
+            .contains("csv output exceeds max bytes limit")
+        );
     }
 }
